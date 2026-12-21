@@ -233,7 +233,10 @@ class Runtime:
                 return self.status()
             except BaseException as exc:
                 if app:
-                    app.close()
+                    try:
+                        await self._release_objects(app)
+                    finally:
+                        app.close()
                 self.phase, self.last_error = "error", str(exc)[:512]
                 self.store.event("runtime.failed", {"message": self.last_error})
                 if isinstance(exc, asyncio.CancelledError):
@@ -241,6 +244,21 @@ class Runtime:
                 if isinstance(exc, WorkbenchError):
                     raise
                 raise WorkbenchError("startup_failed", self.last_error or type(exc).__name__, 422) from exc
+
+    @staticmethod
+    async def _release_objects(app):
+        """Release in-memory object timers/tasks without deleting persisted data."""
+        tasks = set()
+        for obj in list(app.objectIdentifier.values()):
+            if obj is app.device_object or obj.objectIdentifier in app.link_layers:
+                continue
+            tasks.update(getattr(obj, "_tasks", ()))
+            task = getattr(obj, "_cov_task", None)
+            if task is not None:
+                tasks.add(task)
+            app.delete_object(obj)  # Calls each object's _pre_delete lifecycle hook.
+        if tasks:
+            await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), 5)
 
     async def stop(self) -> dict:
         async with self._lifecycle:
@@ -256,8 +274,11 @@ class Runtime:
                     pass
             self._tasks.clear()
             if self.app:
-                self.app.close()
-                self.app = None
+                try:
+                    await self._release_objects(self.app)
+                finally:
+                    self.app.close()
+                    self.app = None
             self.phase = "stopped"
             self.store.event("runtime.stopped", {})
             return self.status()

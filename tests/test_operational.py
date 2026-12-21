@@ -158,3 +158,58 @@ async def test_remote_schedule_calendar_write(live):
         definition=CalendarSpec(instance=1,name='Calendar',dates=[today]),confirm='WRITE'),'calendar')
     assert result['acknowledged']
     assert await client.read(Read(address=address,object_id='calendar,1',property_id='present-value'))
+
+
+@pytest.mark.parametrize("delay", [0, 1])
+async def test_initial_alarm_is_evaluated_without_a_write(tmp_path, delay):
+    p = profile()
+    p.alarms[0].initial_value = 35.0
+    p.alarms[0].time_delay = delay
+    store = Store(tmp_path / "initial-alarm.db", p)
+    runtime = Runtime(store, "server")
+    try:
+        await runtime.start()
+        alarm = runtime.app.get_object_id(ObjectIdentifier("analog-value,10"))
+        if delay:
+            assert str(alarm.eventState) == "normal"
+            await asyncio.sleep(0.2)
+            assert str(alarm.eventState) == "normal"
+        for _ in range(150):
+            if str(alarm.eventState) == "high-limit":
+                break
+            await asyncio.sleep(0.01)
+        assert str(alarm.eventState) == "high-limit"
+        assert not alarm.ackedTransitions[0]
+        result = await Operations(runtime).alarm_read(AlarmRead(address=p.network.address))
+        assert result["items"][0]["event-state"] == "high-limit"
+        assert runtime.stats["requests"] == 1  # Only the event query; no seed write.
+    finally:
+        await runtime.stop()
+        store.close()
+
+
+async def test_stop_releases_trend_schedule_and_alarm_timers(tmp_path):
+    p = profile()
+    p.trends[0].mode = "polled"
+    p.trends[0].interval_centiseconds = 10
+    p.alarms[0].initial_value = 35.0
+    p.alarms[0].time_delay = 1
+    store = Store(tmp_path / "lifecycle.db", p)
+    runtime = Runtime(store, "server")
+    try:
+        await runtime.start()
+        await asyncio.sleep(0.15)
+        trend = runtime.app.get_object_id(ObjectIdentifier("trend-log,1"))
+        schedule = runtime.app.get_object_id(ObjectIdentifier("schedule,1"))
+        alarm = runtime.app.get_object_id(ObjectIdentifier("analog-value,10"))
+        await runtime.stop()
+        before = store.db.execute("SELECT count(*) FROM trend_records").fetchone()[0]
+        assert not trend._started
+        assert schedule._interpret_schedule_handle is None
+        assert alarm._event_algorithm._transition_timeout_handle is None
+        await asyncio.sleep(1.1)
+        assert store.db.execute("SELECT count(*) FROM trend_records").fetchone()[0] == before
+        assert str(alarm.eventState) == "normal"
+    finally:
+        await runtime.stop()
+        store.close()

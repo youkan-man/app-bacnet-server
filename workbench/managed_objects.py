@@ -112,6 +112,42 @@ class PersistentFile(FileObject):
         return await super().write_property(attr,value,index,priority)
 
 
+class ManagedSchedule(ScheduleObject):
+    _vendor_id = None
+
+    def _pre_delete(self):
+        # Application.close() closes transports, not object timers.
+        handle = getattr(self, "_interpret_schedule_handle", None)
+        if handle is not None:
+            handle.cancel()
+            self._interpret_schedule_handle = None
+        super()._pre_delete()
+
+
+class ManagedAlarm(AnalogValueObjectIR):
+    _vendor_id = None
+
+    async def _post_init(self):
+        # Evaluate the configured initial value only after Notification Class
+        # references are bound. Use the upstream algorithm, including Time_Delay,
+        # rather than manufacturing an event or waiting for the first write.
+        if self._app is None:
+            return
+        await super()._post_init()
+        self._event_algorithm._execute()
+
+    def _pre_delete(self):
+        algorithm = self._event_algorithm
+        algorithm._execute_enabled = False
+        for name in ("_execute_handle", "_transition_timeout_handle"):
+            handle = getattr(algorithm, name, None)
+            if handle is not None:
+                handle.cancel()
+                setattr(algorithm, name, None)
+        algorithm.unbind()
+        super()._pre_delete()
+
+
 class CalendarObject(LocalObject, StandardCalendar):
     _vendor_id = None
 
@@ -153,7 +189,7 @@ def build_managed(profile, store):
         default,weekly,exceptions=schedule_parts(spec)
         targets=[DeviceObjectPropertyReference(objectIdentifier=ObjectIdentifier(oid),propertyIdentifier="present-value")
                  for oid in spec.targets]
-        objects.append(ScheduleObject(objectIdentifier=("schedule",spec.instance),objectName=spec.name,
+        objects.append(ManagedSchedule(objectIdentifier=("schedule",spec.instance),objectName=spec.name,
             presentValue=default,scheduleDefault=default,weeklySchedule=weekly,exceptionSchedule=exceptions,
             effectivePeriod=DateRange(startDate=Date(spec.start.isoformat()),endDate=Date(spec.end.isoformat())),
             listOfObjectPropertyReferences=targets,priorityForWriting=spec.priority,outOfService=False))
@@ -176,7 +212,7 @@ def build_managed(profile, store):
             objectName=f"NotificationClass-{number}",notificationClass=number,priority=[100,100,100],
             ackRequired=[ack,ack,ack],recipientList=[]))
     for spec in profile.alarms:
-        objects.append(AnalogValueObjectIR(objectIdentifier=("analog-value",spec.instance),objectName=spec.name,
+        objects.append(ManagedAlarm(objectIdentifier=("analog-value",spec.instance),objectName=spec.name,
             presentValue=spec.initial_value,relinquishDefault=spec.initial_value,units=spec.units,covIncrement=0.1,
             timeDelay=spec.time_delay,timeDelayNormal=spec.time_delay,notificationClass=spec.notification_class,
             highLimit=spec.high_limit,lowLimit=spec.low_limit,deadband=spec.deadband,
