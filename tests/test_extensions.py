@@ -3,7 +3,7 @@ import asyncio
 import socket
 import pytest
 
-from workbench.models import Profile, Device, Network, Point, Vendor, Read, Write, default_profile
+from workbench.models import Profile, Device, Network, Point, Vendor, Read, Write, Discover, default_profile
 from workbench.protocol import Runtime
 from workbench.store import Store
 from workbench.errors import WorkbenchError
@@ -39,6 +39,9 @@ async def test_custom_vendor_property_roundtrip():
         await server.start()
         await client.start()
         address = server_profile.network.address
+        # Vendor identity is learned from I-Am, not guessed from a local schema.
+        devices = await client.discover_devices(Discover(address=address, timeout=0.5))
+        assert devices[0]["vendor_id"] == 39001
         assert await client.read(Read(address=address,object_id="customSensor,1",property_id="quality-index")) == 98.5
         client.arm()
         await client.write(Write(address=address,object_id="customSensor,1",
