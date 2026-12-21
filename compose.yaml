@@ -1,0 +1,21 @@
+name: bacnet-server
+services:
+  server:
+    build: .
+    network_mode: host
+    environment:
+      WORKBENCH_HOST: 127.0.0.1
+      WORKBENCH_PORT: "8080"
+      WORKBENCH_ALLOWED_HOSTS: 127.0.0.1,localhost
+      BACNET_AUTOSTART: "false"
+    volumes:
+      - state:/var/lib/bacnet
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    restart: unless-stopped
+volumes:
+  state:
