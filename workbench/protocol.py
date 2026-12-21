@@ -1,0 +1,477 @@
+"""Live BACnet adapter and lifecycle. Never substitutes simulated responses."""
+from __future__ import annotations
+
+import asyncio
+import ipaddress
+import time
+import uuid
+from argparse import Namespace
+from collections import OrderedDict
+from typing import Any
+
+from bacpypes3.app import Application
+from bacpypes3.apdu import (
+    ConfirmedRequestPDU, Error, ErrorRejectAbortNack, ErrorSequence, SimpleAckPDU,
+    WritePropertyRequest, WritePropertyMultipleRequest,
+)
+from bacpypes3.basetypes import PropertyReference, PropertyValue, WriteAccessSpecification
+from bacpypes3.constructeddata import Array, Sequence
+from bacpypes3.json import json_to_sequence
+from bacpypes3.pdu import Address, LocalBroadcast
+from bacpypes3.primitivedata import Null, ObjectIdentifier, Unsigned
+
+from .catalog import SAFE_SERVICES, MONITOR_SERVICES, SERVICE_TYPES
+from .encoding import json_value
+from .errors import WorkbenchError
+from .extensions import register_vendors, build_point
+from .models import Profile, Read, Write, Discover, Subscription, ServiceRequest
+from .store import Store
+
+PROTOCOL_ERRORS = (ErrorRejectAbortNack, ErrorSequence)
+
+
+class GuardedApplication(Application):
+    """Enforce inbound mutation policy separately from outbound UI write arming."""
+    accept_network_writes = False
+    event_sink = None
+
+    async def indication(self, apdu):
+        name = type(apdu).__name__
+        if name not in SAFE_SERVICES | MONITOR_SERVICES and not self.accept_network_writes:
+            if self.event_sink:
+                self.event_sink("wire.blocked", {"service": name, "source": str(apdu.pduSource)})
+            if isinstance(apdu, ConfirmedRequestPDU):
+                await self.response(Error(errorClass="services", errorCode="serviceRequestDenied", context=apdu))
+            return
+        if name not in SAFE_SERVICES | MONITOR_SERVICES and self.event_sink:
+            self.event_sink("wire.mutation.received", {"service": name, "source": str(apdu.pduSource)})
+        await super().indication(apdu)
+
+
+class Runtime:
+    def __init__(self, store: Store, role: str):
+        self.store, self.role = store, role
+        self.app: GuardedApplication | None = None
+        self.profile: Profile | None = None
+        self.phase = "stopped"
+        self.last_error: str | None = None
+        self.started = 0.0
+        self.armed_until = 0.0
+        self._lifecycle = asyncio.Lock()
+        self._requests = asyncio.Semaphore(4)
+        self.subscriptions: OrderedDict[str, dict] = OrderedDict()
+        self._tasks: dict[str, asyncio.Task] = {}
+        self.devices: OrderedDict[str, dict] = OrderedDict()
+        self.stats = {"requests": 0, "failures": 0, "notifications": 0}
+        self._process_identifier = 1
+
+    @property
+    def write_armed(self) -> bool:
+        return time.monotonic() < self.armed_until
+
+    def status(self) -> dict:
+        _, saved = self.store.profile()
+        profile = self.profile or saved
+        return {
+            "role": self.role, "phase": self.phase, "wire_mode": "BACnet/IP",
+            "device": profile.device.model_dump(), "network": profile.network.model_dump(),
+            "write_armed": self.write_armed,
+            "arm_seconds_remaining": max(0, int(self.armed_until - time.monotonic())),
+            "uptime_seconds": int(time.monotonic() - self.started) if self.app else 0,
+            "last_error": self.last_error, "stats": dict(self.stats),
+            "device_count": len(self.devices),
+            "object_count": len(self.app.objectIdentifier) if self.app else 0,
+            "subscription_count": len(self._tasks),
+        }
+
+    def _live(self) -> GuardedApplication:
+        if self.app is None or self.phase != "running":
+            raise WorkbenchError("not_running", "Start the BACnet runtime first", 409)
+        return self.app
+
+    def target(self, value: str | None, broadcast: bool = False):
+        profile = self.profile or self.store.profile()[1]
+        if value in (None, "*"):
+            if not broadcast or not profile.network.allow_broadcast:
+                raise WorkbenchError("broadcast_disabled", "Specify an address or enable broadcast in the profile", 403)
+            return LocalBroadcast()
+        if "/" in value or value.count(":") > 1:
+            raise WorkbenchError("unsupported_address", "Use literal IPv4[:UDP-port]; routed addresses are not integrated", 422)
+        try:
+            ip = ipaddress.IPv4Address(value.split(":")[0])
+            port = int(value.split(":")[1]) if ":" in value else 47808
+            if not 1 <= port <= 65535 or ip.is_multicast or ip.is_unspecified:
+                raise ValueError("invalid endpoint")
+        except ValueError as exc:
+            raise WorkbenchError("invalid_address", "Invalid BACnet IPv4 destination", 422) from exc
+        allowed = [ipaddress.ip_network(cidr) for cidr in profile.network.allowed_networks]
+        is_broadcast = ip == ipaddress.IPv4Address("255.255.255.255") or any(
+            n.prefixlen < 31 and ip == n.broadcast_address for n in allowed)
+        if is_broadcast and not (broadcast and profile.network.allow_broadcast):
+            raise WorkbenchError("broadcast_disabled", "Broadcast requires explicit discovery permission", 403)
+        if not any(ip in network for network in allowed):
+            raise WorkbenchError("destination_denied", "Destination is outside configured allowed networks", 403)
+        return Address(value)
+
+    async def start(self) -> dict:
+        async with self._lifecycle:
+            if self.app:
+                return self.status()
+            self.phase, self.last_error = "starting", None
+            _, profile = self.store.profile()
+            app = None
+            try:
+                register_vendors(profile)
+                points = [build_point(profile, point) for point in profile.objects] if self.role == "server" else []
+                args = Namespace(
+                    vendoridentifier=profile.device.vendor_id, instance=profile.device.instance,
+                    name=profile.device.name, address=profile.network.address,
+                    network=profile.network.network_number,
+                    foreign=profile.network.bbmd_address if profile.network.mode == "foreign" else None,
+                    ttl=profile.network.foreign_ttl,
+                    bbmd=profile.network.bbmd_peers if profile.network.mode == "bbmd" else None,
+                )
+                app = GuardedApplication.from_args(args)
+                app.accept_network_writes = profile.device.accept_network_writes and self.role == "server"
+                app.event_sink = self.store.event
+                app.device_object.vendorIdentifier = profile.device.vendor_id
+                app.device_object.description = profile.device.description
+                app.device_object.modelName = "BACnet Workbench"
+                app.device_object.applicationSoftwareVersion = "0.1.0"
+                for point in points:
+                    app.add_object(point)
+                async with asyncio.timeout(profile.network.timeout_seconds):
+                    for layer in app.link_layers.values():
+                        await layer.server.ready()
+                self.app, self.profile = app, profile
+                self.phase, self.started = "running", time.monotonic()
+                self.store.event("runtime.started", {"role": self.role, "address": profile.network.address})
+                return self.status()
+            except BaseException as exc:
+                if app:
+                    app.close()
+                self.phase, self.last_error = "error", str(exc)[:512]
+                self.store.event("runtime.failed", {"message": self.last_error})
+                if isinstance(exc, asyncio.CancelledError):
+                    raise
+                if isinstance(exc, WorkbenchError):
+                    raise
+                raise WorkbenchError("startup_failed", self.last_error or type(exc).__name__, 422) from exc
+
+    async def stop(self) -> dict:
+        async with self._lifecycle:
+            self.phase = "stopping"
+            self.armed_until = 0.0
+            tasks = list(self._tasks.values())
+            for task in tasks:
+                task.cancel()
+            if tasks:
+                try:
+                    await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), 5)
+                except asyncio.TimeoutError:
+                    pass
+            self._tasks.clear()
+            if self.app:
+                self.app.close()
+                self.app = None
+            self.phase = "stopped"
+            self.store.event("runtime.stopped", {})
+            return self.status()
+
+    async def save(self, profile: Profile, expected_revision: int) -> int:
+        async with self._lifecycle:
+            if self.app or self.phase in {"starting", "stopping"}:
+                raise WorkbenchError("stop_before_edit", "Stop the runtime before editing the profile", 409)
+            return self.store.save_profile(profile, expected_revision)
+
+    def arm(self, seconds: int = 600) -> dict:
+        if not 30 <= seconds <= 900:
+            raise WorkbenchError("invalid_arm_duration", "Arm duration must be 30..900 seconds", 422)
+        self._live()
+        self.armed_until = time.monotonic() + seconds
+        self.store.event("writes.armed", {"seconds": seconds})
+        return self.status()
+
+    def disarm(self) -> dict:
+        self.armed_until = 0
+        self.store.event("writes.disarmed", {})
+        return self.status()
+
+    def require_write(self) -> None:
+        if not self.write_armed:
+            raise WorkbenchError("writes_locked", "Explicitly enable writes before this operation", 403)
+
+    async def _execute(self, name: str, details: dict, operation, mutation: bool = False):
+        self._live()
+        if mutation:
+            self.require_write()
+        self.stats["requests"] += 1
+        try:
+            async with asyncio.timeout(self.profile.network.timeout_seconds):
+                async with self._requests:
+                    if mutation:
+                        self.require_write()  # May expire while waiting for a slot.
+                    result = await operation()
+                    if isinstance(result, PROTOCOL_ERRORS):
+                        raise result
+                    if isinstance(result, str) and result in {"-no object class-", "-no property type-"}:
+                        raise WorkbenchError("unknown_datatype", result, 422)
+            value = json_value(result)
+            self.store.event(name, {**details, "outcome": "acknowledged" if mutation else "received", "value": value})
+            return value
+        except asyncio.TimeoutError as exc:
+            self.stats["failures"] += 1
+            outcome = "unknown" if mutation else "no_response"
+            self.store.event(name + ".failed", {**details, "outcome": outcome, "error": "timeout"})
+            raise WorkbenchError("bacnet_timeout", "BACnet operation timed out", 504, outcome) from exc
+        except PROTOCOL_ERRORS as exc:
+            self.stats["failures"] += 1
+            self.store.event(name + ".failed", {**details, "outcome": "rejected_or_partial", "error": str(exc)[:512]})
+            raise WorkbenchError("bacnet_error", str(exc), 502, "rejected_or_partial") from exc
+        except WorkbenchError:
+            raise
+        except Exception as exc:
+            self.stats["failures"] += 1
+            self.store.event(name + ".failed", {**details, "error": str(exc)[:512]})
+            raise WorkbenchError("invalid_operation", str(exc)[:512], 422) from exc
+
+    async def discover(self, request: Discover) -> list[dict]:
+        app = self._live()
+        target = self.target(request.address, broadcast=True)
+        replies = await self._execute("discovery", {"address": str(target)},
+            lambda: app.who_is(request.low, request.high, address=target, timeout=request.timeout))
+        # _execute serializes APDUs but source is PCI metadata; use the live cache
+        # by making the operation produce the complete discovery record instead.
+        return replies
+
+    async def discover_devices(self, request: Discover) -> list[dict]:
+        app = self._live()
+        target = self.target(request.address, broadcast=True)
+        async def perform():
+            replies = await app.who_is(request.low, request.high, address=target, timeout=request.timeout)
+            result = []
+            for reply in replies[:256]:
+                row = {
+                    "address": str(reply.pduSource), "instance": int(reply.iAmDeviceIdentifier[1]),
+                    "vendor_id": int(reply.vendorID),
+                    "max_apdu": int(reply.maxAPDULengthAccepted),
+                    "segmentation": str(reply.segmentationSupported),
+                }
+                key = row["address"] + "/" + str(row["instance"])
+                self.devices[key] = row
+                self.devices.move_to_end(key)
+                while len(self.devices) > 256:
+                    self.devices.popitem(last=False)
+                result.append(row)
+            return result
+        return await self._execute("discovery", {"address": str(target)}, perform)
+
+    async def read(self, request: Read):
+        app, target = self._live(), self.target(request.address)
+        return await self._execute("property.read", request.model_dump(),
+            lambda: app.read_property(target, request.object_id, request.property_id, request.array_index))
+
+    async def read_multiple(self, address: str, references: list[dict]):
+        if not 1 <= len(references) <= 64:
+            raise WorkbenchError("invalid_batch", "Batch size must be 1..64", 422)
+        app, target = self._live(), self.target(address)
+        parameters = []
+        for item in references:
+            obj = str(item.get("object_id", ""))
+            properties = item.get("properties")
+            if not isinstance(properties, list) or not 1 <= len(properties) <= 64:
+                raise WorkbenchError("invalid_properties", "Each object requires 1..64 properties", 422)
+            if not all(isinstance(p, (str, int)) and not isinstance(p, bool) for p in properties):
+                raise WorkbenchError("invalid_properties", "Property references must be strings or integers", 422)
+            parameters.append((obj, properties))
+        async def perform():
+            rows = await app.read_property_multiple(target, parameters)
+            if isinstance(rows, PROTOCOL_ERRORS):
+                raise rows
+            return [{"object_id": str(o), "property_id": str(p), "array_index": i,
+                     "value": json_value(v), "error": type(v).__name__ == "ErrorType"}
+                    for o, p, i, v in rows]
+        return await self._execute("property.read_multiple", {"address": address}, perform)
+
+    async def _write_apdu(self, request: Write, target):
+        app = self._live()
+        info = await app.get_vendor_info(device_address=target)
+        objid = await app.parse_object_identifier(request.object_id, vendor_info=info)
+        prop = await app.parse_property_reference(str(request.property_id), vendor_info=info)
+        index = request.array_index
+        if prop.propertyArrayIndex is not None:
+            if index is not None:
+                raise ValueError("Array index specified twice")
+            index = int(prop.propertyArrayIndex)
+        cls = info.get_object_class(objid[0])
+        datatype = cls.get_property_type(prop.propertyIdentifier) if cls else None
+        if datatype is None:
+            raise WorkbenchError("unknown_datatype", "Load the vendor schema for this object/property", 422)
+        if issubclass(datatype, Array) and index is not None:
+            datatype = Unsigned if index == 0 else datatype._subtype
+        if request.value is None:
+            if request.priority is None:
+                raise ValueError("Relinquishing requires a priority")
+            value = Null(())
+        elif issubclass(datatype, Sequence):
+            raw = dict(request.value)
+            value = json_to_sequence(raw, datatype)
+            if raw:
+                raise ValueError("Unknown structured value fields")
+        else:
+            value = datatype(request.value)
+        apdu = WritePropertyRequest(
+            objectIdentifier=objid, propertyIdentifier=prop.propertyIdentifier,
+            propertyValue=value, destination=target,
+        )
+        if index is not None:
+            apdu.propertyArrayIndex = index
+        if request.priority is not None:
+            apdu.priority = request.priority
+        return apdu
+
+    async def write(self, request: Write):
+        app, target = self._live(), self.target(request.address)
+        async def perform():
+            apdu = await self._write_apdu(request, target)
+            result = await app.request(apdu)
+            if isinstance(result, PROTOCOL_ERRORS):
+                raise result
+            if not isinstance(result, SimpleAckPDU):
+                raise WorkbenchError("unexpected_ack", "Expected a BACnet SimpleACK", 502, "unknown")
+            return {"acknowledged": True}
+        return await self._execute("property.write", request.model_dump(exclude={"confirm"}),
+                                   perform, mutation=True)
+
+    async def write_multiple(self, requests: list[Write]):
+        if not 1 <= len(requests) <= 64 or len({r.address for r in requests}) != 1:
+            raise WorkbenchError("invalid_batch", "Use 1..64 writes to one address", 422)
+        app, target = self._live(), self.target(requests[0].address)
+        async def perform():
+            grouped = {}
+            for request in requests:
+                apdu = await self._write_apdu(request, target)
+                kwargs = {"propertyIdentifier": apdu.propertyIdentifier, "value": apdu.propertyValue}
+                if apdu.propertyArrayIndex is not None:
+                    kwargs["propertyArrayIndex"] = apdu.propertyArrayIndex
+                if apdu.priority is not None:
+                    kwargs["priority"] = apdu.priority
+                grouped.setdefault(apdu.objectIdentifier, []).append(PropertyValue(**kwargs))
+            specs = [WriteAccessSpecification(objectIdentifier=obj, listOfProperties=props)
+                     for obj, props in grouped.items()]
+            result = await app.request(WritePropertyMultipleRequest(
+                listOfWriteAccessSpecifications=specs, destination=target))
+            if isinstance(result, PROTOCOL_ERRORS):
+                raise result
+            if not isinstance(result, SimpleAckPDU):
+                raise WorkbenchError("unexpected_ack", "Expected a BACnet SimpleACK", 502, "unknown")
+            return {"acknowledged": True, "count": len(requests)}
+        return await self._execute("property.write_multiple",
+            {"address": requests[0].address, "count": len(requests)}, perform, mutation=True)
+
+    async def service(self, request: ServiceRequest):
+        app, target = self._live(), self.target(request.address)
+        cls = SERVICE_TYPES.get(request.service)
+        if cls is None:
+            raise WorkbenchError("unknown_service", "Unknown service request class", 422)
+        mutation = request.service not in SAFE_SERVICES
+        if mutation and request.confirm != "SEND":
+            raise WorkbenchError("confirmation_required", "This service requires SEND confirmation", 422)
+        async def perform():
+            remaining = dict(request.parameters)
+            apdu = json_to_sequence(remaining, cls)
+            if remaining:
+                raise ValueError("Unknown service fields: " + ", ".join(remaining))
+            apdu.pduDestination = target
+            result = await app.request(apdu)
+            if isinstance(result, PROTOCOL_ERRORS):
+                raise result
+            if not isinstance(apdu, ConfirmedRequestPDU):
+                return {"sent": True, "acknowledged": False, "response_expected": False}
+            return {"acknowledged": True, "response_type": type(result).__name__,
+                    "response": json_value(result)}
+        return await self._execute("service." + request.service,
+            {"address": request.address}, perform, mutation=mutation)
+
+    def local_objects(self) -> list[dict]:
+        app = self._live()
+        rows = []
+        for obj in app.objectIdentifier.values():
+            rows.append({
+                "identifier": str(obj.objectIdentifier), "name": str(obj.objectName),
+                "value": json_value(getattr(obj, "presentValue", None)),
+                "units": json_value(getattr(obj, "units", None)),
+                "status_flags": json_value(getattr(obj, "statusFlags", None)),
+                "priority_array": json_value(getattr(obj, "priorityArray", None)),
+                "relinquish_default": json_value(getattr(obj, "relinquishDefault", None)),
+                "implementation": type(obj).__name__,
+            })
+        return rows
+
+    async def subscribe(self, request: Subscription) -> dict:
+        app, target = self._live(), self.target(request.address)
+        if len(self._tasks) >= 64:
+            raise WorkbenchError("subscription_limit", "Maximum 64 active COV subscriptions", 409)
+        subscription_id = uuid.uuid4().hex
+        process_id = self._process_identifier
+        self._process_identifier = self._process_identifier % 4_294_967_294 + 1
+        info = await app.get_vendor_info(device_address=target)
+        objid = await app.parse_object_identifier(request.object_id, vendor_info=info)
+        meta = {"id": subscription_id, **request.model_dump(),
+                "process_id": process_id, "status": "subscribing", "last_value": None, "error": None}
+        self.subscriptions[subscription_id] = meta
+        while len(self.subscriptions) > 256:
+            oldest = next((k for k in self.subscriptions if k not in self._tasks), None)
+            if oldest is None:
+                break
+            self.subscriptions.pop(oldest)
+        ready = asyncio.Event()
+        async def monitor():
+            try:
+                async with app.change_of_value(target, objid, process_id, request.confirmed,
+                                                request.lifetime) as context:
+                    meta["status"] = "active"
+                    self.store.event("cov.subscribed", dict(meta))
+                    ready.set()
+                    while True:
+                        prop, value = await context.get_value()
+                        value = json_value(value)
+                        meta["last_value"] = value
+                        self.stats["notifications"] += 1
+                        self.store.event("cov.notification", {
+                            "id": subscription_id, "address": request.address,
+                            "object_id": request.object_id, "property_id": str(prop), "value": value,
+                        })
+            except asyncio.CancelledError:
+                meta["status"] = "cancelled"
+                raise
+            except (*PROTOCOL_ERRORS, Exception) as exc:
+                meta["status"], meta["error"] = "failed", str(exc)[:512]
+                self.store.event("cov.failed", {"id": subscription_id, "error": meta["error"]})
+            finally:
+                ready.set()
+                self._tasks.pop(subscription_id, None)
+        task = asyncio.create_task(monitor(), name="cov-" + subscription_id)
+        self._tasks[subscription_id] = task
+        try:
+            await asyncio.wait_for(ready.wait(), self.profile.network.timeout_seconds)
+        except asyncio.TimeoutError:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            raise WorkbenchError("cov_timeout", "COV subscription timed out", 504)
+        if meta["status"] != "active":
+            raise WorkbenchError("cov_failed", meta["error"] or "COV subscription failed", 502)
+        return dict(meta)
+
+    async def unsubscribe(self, subscription_id: str) -> dict:
+        if subscription_id not in self.subscriptions:
+            raise WorkbenchError("subscription_not_found", "Subscription not found", 404)
+        task = self._tasks.get(subscription_id)
+        if task:
+            task.cancel()
+            try:
+                await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5)
+            except asyncio.TimeoutError:
+                self.store.event("cov.cancel_timeout", {"id": subscription_id})
+        self.store.event("cov.cancelled", {"id": subscription_id})
+        return dict(self.subscriptions[subscription_id])

@@ -49,6 +49,7 @@ class Model(BaseModel):
 
 
 class Device(Model):
+    accept_network_writes: bool = False
     instance: int = Field(default=100001, ge=0, le=MAX_INSTANCE)
     name: str = Field(default="BACnet Workbench", min_length=1, max_length=128)
     vendor_id: int = Field(default=999, ge=1, le=65535)
