@@ -15,7 +15,7 @@ MONITOR_SERVICES = frozenset({
     "SubscribeCOVRequest", "SubscribeCOVPropertyRequest", "SubscribeCOVPropertyMultipleRequest",
     "ConfirmedCOVNotificationRequest", "ConfirmedCOVNotificationMultipleRequest",
     "UnconfirmedCOVNotificationRequest", "UnconfirmedCOVNotificationMultipleRequest",
-    "IAmRequest", "IHaveRequest",
+    "IAmRequest", "IHaveRequest", "ConfirmedEventNotificationRequest", "UnconfirmedEventNotificationRequest",
 })
 SERVICE_TYPES = {cls.__name__: cls for cls in [
     *confirmed_request_types.values(), *unconfirmed_request_types.values()
@@ -23,13 +23,14 @@ SERVICE_TYPES = {cls.__name__: cls for cls in [
 
 
 def catalog() -> dict:
+    from .protocol import GuardedApplication
     services = []
     for confirmed, registry in ((True, confirmed_request_types), (False, unconfirmed_request_types)):
         for code, cls in sorted(registry.items()):
             services.append({
                 "name": cls.__name__, "code": code, "confirmed": confirmed,
                 "client_encoder": True,
-                "server_handler": hasattr(Application, "do_" + cls.__name__),
+                "server_handler": hasattr(GuardedApplication, "do_" + cls.__name__),
                 "requires_write_arm": cls.__name__ not in SAFE_SERVICES,
                 "fields": [{"name": attr_to_asn1(n), "datatype": t.__name__}
                            for n, t in cls._elements.items()],
@@ -38,6 +39,9 @@ def catalog() -> dict:
     objects = []
     for code, standard in sorted(ASHRAE_vendor_info.registered_object_classes.items()):
         cls = local_vendor_info.registered_object_classes.get(code, standard)
+        if int(code)==6:
+            from .managed_objects import CalendarObject
+            cls=CalendarObject
         objects.append({
             "code": int(code), "name": str(ObjectType(code)),
             "implementation": "local-behavior" if cls is not standard else "property-schema",
@@ -52,9 +56,9 @@ def catalog() -> dict:
         "services": services, "objects": objects,
         "transports": [
             {"name": "BACnet/IP IPv4", "status": "implemented"},
-            {"name": "Foreign Device / BBMD", "status": "library-backed; interoperability unverified"},
-            {"name": "BACnet/SC", "status": "not-integrated"},
-            {"name": "BACnet/IP IPv6", "status": "not-integrated"},
+            {"name": "Foreign Device / BBMD", "status": "loopback registration and distribution tested; multi-subnet hardware validation pending"},
+            {"name": "BACnet/SC", "status": "TLS 1.3 node, mutual trust, CSR/activation and hub failover tested"},
+            {"name": "BACnet/IP IPv6", "status": "normal node, VMAC resolution, unicast discovery/read/write tested; multicast LAN validation pending"},
             {"name": "MS/TP", "status": "not-integrated"},
             {"name": "Ethernet / ARCNET / LonTalk / PTP", "status": "not-integrated"},
         ],

@@ -1,114 +1,103 @@
-# BACnet Workbench Server
+# BACnet Workbench Server 0.2
 
-DockerでホストするBACnet/IPサーバーと、日本語のブラウザー操作GUIです。Device・Network Port・標準オブジェクトを構成し、実BACnet通信で値を公開します。別リポジトリのクライアント版と、第三者のBACnet/IPクライアントから利用できます。
+DockerでホストするBACnetサーバーと日本語の操作GUIです。独立したクライアント版と実BACnet通信で接続します。
 
-**本実装は、標準機能すべての実装・BTL認証を完了したものではありません。** [対応範囲](docs/COVERAGE.md)では、実通信試験済み、ライブラリ依存・未検証、未統合を区別しています。機能カタログの「送信スキーマあり」は、サービスの動作保証や全オブジェクトのアルゴリズム実装を意味しません。
+**全標準機能・全BIBBの適合やBTL認証を完了した製品ではありません。** 実装・試験済みの範囲と残件は [COVERAGE.md](docs/COVERAGE.md) に分けて記録しています。
 
 ## 起動
 
-LinuxのDocker EngineとDocker Composeを使用します。
+Linux Docker Engine／Composeを使用します。初期状態はHTTP・BACnetともloopback、通信は手動開始、ネットワークからの書込みは拒否です。
 
-~~~bash
+```bash
 git clone --branch feat/bacnet-workbench https://github.com/youkan-man/app-bacnet-server.git
 cd app-bacnet-server
 docker compose up --build -d
-~~~
+```
 
-ブラウザーで `http://127.0.0.1:8080` を開き、「通信を開始」を押します。初期Device IDは100001、BACnet/UDPは `127.0.0.1:47808` です。HTTPとBACnetの公開先は、どちらも初期状態ではloopbackのみです。
+GUIは `http://127.0.0.1:8080`、初期Device IDは100001、BACnet/UDPは `127.0.0.1:47808` です。「通信を開始」を押します。クライアント版は別リポジトリで起動し、GUI8081／UDP47809／Device ID100002を使います。
 
-同一ホストにクライアント版も起動する場合、クライアントGUIは `http://127.0.0.1:8081`、BACnet/UDPは `127.0.0.1:47809`、Device IDは100002を使用します。
+初期オブジェクトは室温Analog Input、設定温度Analog Output、運転Binary Value、運転モードMulti-state Valueです。優先順位配列とNullによる解除を利用できます。値は試験用に設定した値であり、通信成功や通知を模擬生成しません。
 
-~~~bash
-git clone --branch feat/bacnet-workbench https://github.com/youkan-man/app-bacnet-client.git
-cd app-bacnet-client
-docker compose up --build -d
-~~~
+## 0.2の追加機能
 
-クライアントの探索先に `127.0.0.1:47808` を入力すると、このサーバーを参照できます。両者はHTTP経由の代理通信ではなく、独立したBACnet/UDPエンドポイントです。
+|分野|内容|
+|---|---|
+|認証・権限|ログイン／ログアウト、viewer・operator・admin、セッション別書込解除、ログイン試行制限|
+|通信|BACnet/SCノード、TLS 1.3相互認証、プライマリ／フェイルオーバーハブ、IPv6 normalノードとVMAC解決|
+|アラーム|実際のOut-of-Rangeイベント、GetEventInformation／GetAlarmSummary、時刻を照合したAcknowledgeAlarm、通知受信|
+|スケジュール|週間・日付例外・既定値・出力先のフォーム、実Schedule動作、Calendar、遠隔読書き|
+|ファイル・履歴|永続FileのAtomicRead/Write、永続TrendLogとReadRangeの位置／番号／時刻指定|
+|保全|設定・ファイル・トレンドの整合性付きスナップショット、停止中の原子的復元、HMAC監査チェーン検証|
+|拡張|Vendor独自型・プロパティ、標準値オブジェクトの実行中Create/Delete、List型のAdd/Remove|
 
-## 初期オブジェクト
+設定例は [operational-server.json](examples/operational-server.json)、[IPv6](examples/ipv6-server.json)、[SC](examples/sc-server.json)、[Vendor拡張](examples/vendor-server.json) にあります。初回は読み取り専用マウント＋ `WORKBENCH_PROFILE` で初期化できます。既存volumeの設定はGUIのプロファイルでインポート・保存してください。
 
-|識別子|名前|初期値・用途|
-|---|---|---|
-|analog-input,1|Zone temperature|22.4 °C|
-|analog-output,1|Temperature setpoint|21.0 °C、優先順位配列対応|
-|binary-value,1|Plant enable|inactive、優先順位配列対応|
-|multi-state-value,1|Operating mode|1: Off / 2: Heating / 3: Cooling|
+## ログインを有効化
 
-これらは設定で定義した試験用の値です。自動生成される架空の通信データではありません。値や通知は実BACnet処理を通ります。Device・Network Portは実行環境が管理し、object-listに含まれます。
+パスワードをコマンド引数やGitへ書かず、対話入力でアカウントファイルを作成します。初回アカウントはadminにしてください。
 
-## GUIでの操作
+```bash
+docker compose build
+docker compose run --rm -it --entrypoint bacnet-account \
+  server /var/lib/bacnet/users.json admin --role admin
+# 必要に応じて同じコマンドで reader --role viewer 等を追加します。
+docker compose -f compose.yaml -f compose.auth.yaml up -d
+```
 
-「オブジェクト」でローカル値・優先順位を参照できます。「デバイス」は他のBACnet機器の探索、「COV監視」は通知登録・更新・取消し、「サービス実行」は型付きJSONによるサービス要求です。「操作・通知履歴」には結果、エラー、COV通知を表示し、JSONで書き出せます。
+アカウントファイルは専用state volumeにUID10001・モード0600で保存します。外部ファイルをマウントする構成では、このUIDに必要な読み取り権限だけを与えてください。パスワードはscryptハッシュで保存します。変更・無効化を読み込むには再起動が必要で、その際に既存セッションは失効します。
 
-書込み保護は次の二段階です。
+viewerは参照、operatorは通信操作・書込み、adminは構成・証明書・バックアップを扱います。認証なしモードはloopbackでのみ起動できます。別ホストから利用する場合は認証を有効化し、HTTPSリバースプロキシ、Secure Cookie、許可Host/Origin、ファイアウォールを設定してください。[SECURITY.md](docs/SECURITY.md) を参照してください。
 
-1. サーバーがネットワークから変更要求を受け付けるには、停止中にプロファイルの `device.accept_network_writes` を `true` にして保存・再起動します。初期値は `false` です。
-2. GUIから送信する変更要求は「書込ロック解除」で有効化し、対象・値・優先順位を確認して実行します。有効期間の既定値は600秒です。
+## 書込み
 
-優先値解除はBACnet Nullを指定優先順位で送信します。優先順位6は予約用途のため通常の書込みフォームでは使えません。タイムアウトした書込みは、機器側の適用結果が不明です。読取りで確認してから次の操作を判断してください。
+サーバーへ変更要求を送る場合は、通信停止中に `device.accept_network_writes: true` を設定して保存・再開します。GUIの送信操作にはさらに「書込ロック解除」と対象確認が必要です。解除はログインセッションごと、既定600秒です。
 
-## ネットワーク設定
+優先値解除にはBACnet Nullを使用します。優先順位6は予約用途なので通常フォームでは使用しません。書込みタイムアウトの適用結果は不明です。読取りで確認し、自動再送しないでください。WPMは相手機器の実装によって途中まで適用される場合があります。
 
-通信停止後、「プロファイル」で `network.address` をホストの実IPv4アドレスとプレフィックス、UDPポートへ変更し、`allowed_networks` にGUI/APIから通信を許可する宛先CIDRを設定します。実機接続には管理者の許可を得たネットワークのみを使用してください。
+## ネットワーク
 
-`network.mode` は `normal`、`foreign`、`bbmd` を受け付けます。Foreign Deviceには `bbmd_address` と `foreign_ttl`、BBMDには `bbmd_peers` とブロードキャストの明示許可を設定します。これらはライブラリ経由の設定であり、多拠点実機との相互運用は未検証です。
+IPv4では `network.address` にホストのIPv4／プレフィックス／UDPポート、`allowed_networks` に許可CIDRを指定します。ブロードキャストは `allow_broadcast: true` と探索先 `*` で明示します。Foreign Device／BBMD設定はloopbackで登録・配信を試験していますが、実サブネット間の相互運用は別途検証が必要です。
 
-ユニキャスト探索が初期値です。ブロードキャストは `allow_broadcast: true` と探索先 `*` を明示したときだけ利用します。サブネット越えの探索がDockerのポート転送だけで動くとは限りません。Linux host networkingを前提とし、Docker Desktop・IPv6・MS/TP・BACnet/SCの運用をこの版で保証しません。
+IPv6は `transport: ipv6`、`address: "[::1]:47808"` 等、重複しない3バイトの `ipv6_vmac`、IPv6 CIDRを設定します。APIはIPv6アドレスから実BVLL要求でVMACを解決します。リンクローカル／マルチキャストには `ipv6_interface` を明示します。IPv6 Foreign Device／BBMDは未統合です。
 
-CIDR制限はGUI/APIが開始する通信の制限であり、ホストのファイアウォールの代替ではありません。LANへbindしたサーバーの受信可否はネットワーク側でも制御してください。
+BACnet/SCは `transport: sc`、6バイトVMAC、永続Device UUID、許可CIDR内の `wss://literal-IP:port` ハブURIを指定します。SCでGUIの宛先となるのはVMACです。ハブ機能を本ツールがホストするわけではなく、既存のSCハブへ接続します。プロキシ環境変数による暗黙の転送は拒否します。
 
-## オブジェクト・個別仕様のカスタマイズ
+```bash
+docker compose -f compose.yaml -f compose.sc.yaml up -d
+```
 
-`objects` に識別子、名前、プロパティ、commandable設定を追加します。標準オブジェクトのプロパティ名・型はGUIの機能カタログで参照できます。ただし、プロパティ定義しか存在しない型と、ローカル動作アルゴリズムを持つ型は区別しています。
+停止中にSCプロファイルを保存し、「証明書・保全」でCSRを生成します。管理するCAで署名した運用証明書と発行者証明書を登録して有効化し、通信を開始します。秘密鍵はサーバー内に留まり、GUI・API・バックアップから出力しません。証明書更新は検証後に世代を原子的に切り替えます。CRLを使う場合はホスト管理者が有効世代へ配置します。[SC運用](docs/SECURE-CONNECT.md) を参照してください。
 
-`vendors` はVendor ID、独自Object Type ID、独自Property ID、型を宣言します。[サーバー例](examples/vendor-server.json)と[クライアント例](examples/vendor-client.json)を用意しています。例の39001はテスト用の値であり、実製品に割り当てられたVendor IDであるとは主張しません。実機・製品では適切に割り当てられたIDを使ってください。
+## 個別仕様・動作オブジェクト
 
-拡張プロパティはreal、double、integer、unsigned、boolean、string、octets、date、time、object-identifierに対応します。Vendor IDはI-Amで学習するため、独自型の読書き前に対象を探索してください。同じスキーマを両側に読み込みます。Vendorスキーマの変更にはプロセスの再起動が必要です。
+`objects` と `vendors` で標準型・独自型・プロパティを宣言します。スクリプトや式の評価は行いません。独自型の操作前にWho-Is／I-AmでVendor IDを学習し、両側で同じ型定義をロードしてください。登録済みVendor定義の変更には再起動が必要です。
 
-初回起動をファイルから設定するには、JSONまたはYAMLを読み取り専用マウントし、`WORKBENCH_PROFILE` を設定します。
+`schedules`、`calendars`、`files`、`trends`、`alarms` には型付きの設定を使用します。ScheduleとCalendarのフォームは、具体日付とプリミティブ値の編集を扱います。任意の週日パターン・外部Calendar参照・全複合型をフォームで黙って簡略化しません。未対応のパターンは書込みを拒否し、取得したJSONを残します。
 
-~~~yaml
-services:
-  server:
-    environment:
-      WORKBENCH_PROFILE: /config/profile.json
-    volumes:
-      - ./examples/vendor-server.json:/config/profile.json:ro
-~~~
+CreateObjectはAnalog Value／Binary Value／Multi-state Valueを、DeleteObjectはその実行中に作成したオブジェクトを扱います。設定済みオブジェクトは誤削除を防ぐためプロファイルで管理します。ネットワーク経由の作成・削除、Schedule／Calendarの遠隔変更は実行中の状態であり、永続化はプロファイル保存とは別です。
 
-この環境変数は保存済みプロファイルがない初回のみ有効です。既存の設定はGUIでインポート・保存してください。既存volumeを消して設定を変更する必要はありません。
+## データと監査
 
-設定から任意コードや式は実行しません。独自サービス処理、複合データ型、ベンダー固有アルゴリズムはコード拡張と追加試験を伴う別機能です。
+SQLiteを1プロセスが所有し、構成保存はrevision照合で競合を拒否します。File内容とTrendLogの記録・カウンターは再起動を越えて保持します。保持容量は設定上限で制限されます。
 
-## データと運用
+監査イベントは操作ユーザーを含めHMACチェーンで記録します。別の鍵を知らずにDBだけを書き換えた場合の検出に対応しますが、DBと鍵を支配する管理者や一致したバックアップへの巻戻しは、独立保管したチェックポイントなしでは防げません。既存版の履歴は移行時点の基準であり、過去の真正性を遡って証明しません。
 
-設定はSQLiteとDocker named volumeへ保存します。保存にはrevisionの照合があり、同時編集の上書きを拒否します。プロファイル保存と監査イベントは同じトランザクションに入ります。
+「証明書・保全」のスナップショットは構成・永続File・TrendLogを含み、アカウント、セッション、証明書秘密鍵、監査鍵を含みません。復元は停止中・管理者限定・revision照合付きで一括適用し、監査履歴は巻き戻しません。これはBACnet標準のDevice Backup/Restore状態機械そのものではありません。
 
-オブジェクトの運転値とpriority-arrayはプロセス内状態で、再起動後はプロファイルの初期値へ戻ります。エクスポートは設定ファイルの出力であり、BACnet Backup/Restoreサービスや稼働中デバイス全状態のバックアップではありません。通知・監査履歴は最大10000件です。長期トレンド保存を保証するものではありません。
+## 開発と検証
 
-1つの状態ディレクトリは1プロセスで使用します。uvicornの複数worker運用や、同じUDPポート・Device IDでの重複起動を避けてください。
+Python 3.13以上が必要です。
 
-## セキュリティ
-
-認証付きTLSリバースプロキシを設置しない限り、GUIはloopback限定で使用してください。HTTP APIそのものにユーザーログイン/RBACはありません。Host/Origin検証やCSRF対策、書込み確認は認証の代わりではありません。BACnet/UDPと認証なしGUIをインターネットへ公開しないでください。
-
-コンテナはUID 10001、権限追加なし、読み取り専用rootfsで実行します。既定ComposeにはDocker socketやホストの任意ディレクトリを渡しません。詳しくは[安全な運用](docs/SECURITY.md)を参照してください。
-
-## 開発・試験
-
-~~~bash
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e '.[test]'
 pytest -q
 python -m playwright install --with-deps chromium
 python scripts/browser_check.py
-bacnet-server
-~~~
+python scripts/browser_operations.py
+```
 
-CIではモデル/保存/API試験、実UDPの探索・読書き・COV・Vendor拡張、実ブラウザー操作とスクリーンショット、Dockerビルド・非root起動を検証します。試験結果・ソース・画像はActionsの `bacnet-validation` アーティファクトへ保存します。CI成功はBTL認証や実設備での安全性保証ではありません。
+CIは実UDP・IPv6・TLS/WebSocket、認証・権限、永続化・整合性、ブラウザー操作・画像、Docker起動を検証します。実機・物理MS/TP・BTL適合試験の代替にはなりません。本番への自動デプロイ、mainへの自動マージは行いません。
 
-[アーキテクチャ](docs/ARCHITECTURE.md) / [対応範囲](docs/COVERAGE.md) / [試験の読み方](docs/TESTING.md) / [残作業](docs/ROADMAP.md)
-
-mainへの自動マージ、本番ホストへの自動デプロイ、既存インフラ設定の修正は行いません。
+[対応表](docs/COVERAGE.md) / [残件](docs/ROADMAP.md) / [設計](docs/ARCHITECTURE.md) / [試験](docs/TESTING.md)

@@ -1,72 +1,57 @@
-# BACnet support and evidence matrix
+# BACnet coverage and acceptance evidence — 0.2
 
-## Interpretation
+The intended baseline remains ANSI/ASHRAE 135-2024. This is **not** a full-standard,
+all-BIBB or BTL-certified implementation. Service schema availability, an incoming
+handler, a configured object algorithm and an executed interoperability test are
+separate properties. /api/catalog reports installed codecs and real handlers.
 
-The intended standards baseline is ANSI/ASHRAE 135-2024, with additions considered
-explicitly during later conformance work. The application does NOT assert complete
-support for that standard, every historical service, every BIBB, every object algorithm,
-every transport, or BTL certification. The stack's Device object reports its own
-protocol revision; that number alone is not a conformance result.
+|Capability|Application status|Executed test boundary|
+|---|---|---|
+|IPv4 BACnet/IP, Who-Is/I-Am, RP/RPM/WP/WPM|Implemented|Actual UDP peers and independent Docker containers|
+|Priorities and Null relinquishing|Implemented; priority 6 reserved|Real APDU round trip|
+|COV subscribe/renew/cancel|Implemented; cancellation now exits the context normally|Notification after original 30-second lifetime; renewal and wire cancellation observed|
+|Segmented object-list transfer|Implemented through stack|256-object response exceeding a single APDU|
+|BBMD / Foreign Device|Implemented through stack|Actual loopback FDR registration and forwarded discovery; multi-subnet hardware not qualified|
+|IPv6 normal node|Integrated|Real IPv6 UDP VMAC resolution, discovery, read/write; link-local multicast LAN qualification pending|
+|BACnet/SC node|Integrated|TLS 1.3 mutual trust, read/write, primary-hub failure and failover; wrong CA/expired credentials rejected|
+|SC certificate lifecycle|CSR, key-match/validity/trust validation, atomic generation activation|Generated test-only PKI and negative tests; external CA enrollment/CRL distribution remain operator workflows|
+|Schedule / Calendar|Configured interpreters, concrete-date/weekly/exception editor, typed remote read/write|Actual objects, evaluation boundaries and remote WPM/RPM|
+|File|Persistent bounded stream server; stream and record client read; stream write|Real AtomicReadFile/AtomicWriteFile and restart persistence|
+|TrendLog / ReadRange|Persistent records/counters; position/sequence/time client API|Actual records, range read, restart and snapshot restore|
+|Alarms/events|Out-of-Range analog value behavior; event/alarm summaries; timestamp-specific acknowledgement; notification receive|High-limit transition, acknowledgement and stale timestamp rejection|
+|Create/DeleteObject|Bounded AV/BV/MSV creation; delete runtime-created objects only|Real service round trip and protected Device rejection|
+|Add/RemoveListElement|List-valued properties, bounded replacement|Calendar date-list add/remove over UDP|
+|Vendor extensions|Declarative proprietary object/property IDs and primitive types|Discovery-learned vendor ID and typed read/write|
+|Authentication/RBAC|Viewer/operator/admin; bounded server-side sessions; scrypt hashes|Unauthorized/expired/disabled/rate-limit/role/session-arm tests|
+|Audit and snapshots|HMAC chain/checkpoint; transactional Workbench snapshot restore|DB modification/tail/checkpoint detection, retention, restart, invalid restore rollback|
+|GUI and Docker|Japanese desktop/mobile; login and dedicated operator pages|Browser flows/screenshots and non-root/read-only container checks|
 
-The live /api/catalog derives service codecs, incoming handler presence and object
-schemas from the installed BACpypes3 version. It distinguishes:
-- a schema/encoder exists;
-- an incoming handler exists;
-- local object behavior exists rather than just a property schema;
-- the operation is covered by an executable interoperability test.
+## Deliberate limits
 
-An unsupported operation returns an error/reject; it is never replaced by a successful mock.
+- Native MS/TP serial/token state machine is not integrated. IPv6 BBMD/FDR is not
+  integrated. Ethernet, ARCNET, LonTalk and PTP links are not integrated.
+- The tool is an SC **node**, not a production hub/certificate-authority service.
+  Direct SC connections, every Network Port command and standard certificate File
+  enrollment workflows are not all integrated. Trusted operational certificates
+  and issuer trust sets are supplied by the deployment owner.
+- Hardware interoperability, real multi-subnet routing, IPv6 multicast across
+  interfaces, long-duration soak, all segmentation failure/retry combinations and
+  physical-process safety remain unverified.
+- Schedule form editing supports real/unsigned/boolean/binary values, seven concrete
+  daily programs and concrete-date exceptions. Wildcard calendar patterns and
+  arbitrary remote/device property references remain accessible as raw schemas but
+  are not silently converted by the form editor.
+- File servers in this release are stream-oriented. Record-oriented remote reads
+  are a client feature, not a claim that the local File server implements record mode.
+- Alarm algorithms beyond the configured Out-of-Range family, full enrollment
+  summary filtering, Life Safety, Access Control, Elevator, lighting/color/control
+  and all optional domain-specific state machines remain incomplete.
+- The generic service console can encode installed requests; a codec is **not**
+  proof of incoming service implementation or complete interoperability.
+- Workbench snapshots do not implement standard BACnet Device Backup/Restore,
+  capture all volatile values/priority arrays, or export authentication/private keys.
+- Audit-chain protection assumes the key is protected separately from database
+  modification. Independently retained checkpoints are required for rollback detection.
 
-## Delivered and tested paths
-
-|Area|Client|Server|Evidence|
-|---|---|---|---|
-|BACnet/IP IPv4|Own UDP socket|Own UDP socket|Real UDP loopback; independent Docker peers|
-|Who-Is / I-Am|Discovery with address/device filters and cache|Responder|test_wire.py|
-|ReadProperty|Typed read, array index|Library handler|test_wire.py|
-|ReadPropertyMultiple|Batch read|Library handler|test_wire.py|
-|WriteProperty|Explicit arming, confirmation, typed conversion|Inbound policy + library handler|test_wire.py|
-|WritePropertyMultiple|Proper per-service context-tag encoding|Library handler|test_wire.py|
-|Command prioritization|1–16 except reserved 6, Null relinquish|Priority array and relinquish-default|test_wire.py|
-|SubscribeCOV|Managed subscription/renewal/cancellation|Library COV object behavior|Notification and cancellation tested; long-running renewal soak pending|
-|Analog/Binary/Multi-state|Read/write as permitted by the object|Configured test points; commandable outputs/values|test_wire.py|
-|Proprietary objects/properties|Schema loaded and Vendor ID learned via I-Am|Declarative numeric IDs and primitive types|test_extensions.py|
-|Configuration/audit|Import/export, CAS, bounded history|Same core|test_models.py, test_store.py, test_api.py|
-|Browser GUI|Discovery/read/write/COV/service console|Object inspector/profile|scripts/browser_check.py|
-
-## Library-backed, not end-to-end qualified
-
-Who-Has/I-Have; segmentation across large transfers; routed networks; Foreign Device
-registration and BBMD distribution; ReadRange/TrendLog; files; schedules/calendars;
-alarm/event algorithms; device management; object creation/deletion; list operations;
-private transfer and miscellaneous service codecs.
-
-The generic service console exposes installed request codecs, NOT a promise that
-each service is supported by this server or the selected remote device. A caller
-must supply the appropriate JSON schema. Server behavior is controlled by actual
-handlers and configured object algorithms, not by the availability of the encoder.
-
-Specific gaps include a complete alarm acknowledgement workflow, complete Schedule
-and Calendar authoring/validation, file content lifecycle, persistent trend-log
-management, all standard object's intrinsic-reporting algorithms, and a documented
-PICS/BIBB profile verified against the official test specification.
-
-## Not integrated in this release
-
-BACnet/SC certificate enrollment, trust management and hub/failover GUI; IPv6 BACnet/IP;
-native MS/TP serial framing and token management; Ethernet, ARCNET, LonTalk and PTP
-data links; full network-router management; full backup/restore semantics; complete
-audit/authentication service behavior; Life Safety, Access Control, Elevator and
-all other optional domain-specific object state machines.
-
-BACpypes3 may provide pieces of these capabilities. "Not integrated" describes this
-application, not a blanket statement about the upstream library.
-
-## Acceptance still required for a full-standard product
-
-Select the target device profiles and supported BIBBs, establish a licensed normative
-standard/addenda baseline, complete the missing implementations, publish an accurate
-PICS, test third-party devices and real network topologies, run the applicable 135.1
-conformance tests, and complete any desired BTL certification separately.
-
-No generated feature-count percentage is used to imply that the above work is done.
+No feature percentage, invented certification, independent review or formal
+Baseline approval is used to convert these remaining gates into completed work.

@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from .errors import WorkbenchError
+from .auth import principal
+from .audit import AuditChain
 from .models import Profile
 
 EVENT_LIMIT = 10_000
@@ -47,7 +49,12 @@ class Store:
         """)
         self.db.execute("INSERT OR IGNORE INTO profile VALUES(1,1,?)",
                         (initial.model_dump_json(),))
-        self.profile()  # Corrupt/incompatible persisted configuration fails closed.
+        try:
+            self.audit = AuditChain(self.db,path)
+            self.profile()  # Corrupt/incompatible persisted configuration fails closed.
+        except BaseException:
+            self.close()
+            raise
 
     def profile(self) -> tuple[int, Profile]:
         with self._lock:
@@ -75,19 +82,28 @@ class Store:
                 raise
 
     def _append(self, kind: str, document: dict[str, Any]) -> dict:
+        actor = principal.get()
+        document = {**document, "actor": {"user": actor.username, "role": actor.role}}
         raw = json.dumps(document, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         if len(raw.encode()) > 32768:
-            raw = json.dumps({"truncated": True, "reason": "event exceeds 32 KiB"})
+            raw = json.dumps({"truncated": True, "reason": "event exceeds 32 KiB", "actor":document["actor"]})
         timestamp = datetime.now(timezone.utc).isoformat()
         cursor = self.db.execute("INSERT INTO events(time,kind,document) VALUES(?,?,?)",
                                  (timestamp, kind, raw))
         event_id = cursor.lastrowid
-        self.db.execute("DELETE FROM events WHERE id <= ?", (event_id - EVENT_LIMIT,))
+        digest=self.audit.append(event_id,timestamp,kind,raw,EVENT_LIMIT)
         return {"id": event_id, "time": timestamp, "kind": kind, "data": json.loads(raw)}
 
     def event(self, kind: str, document: dict[str, Any]) -> dict:
         with self._lock:
-            return self._append(kind, document)
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                event=self._append(kind, document)
+                self.db.execute("COMMIT")
+                return event
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
 
     def events(self, after: int = 0, limit: int = 200) -> list[dict]:
         if after < 0 or not 1 <= limit <= 1000:

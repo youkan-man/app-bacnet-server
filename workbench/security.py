@@ -32,6 +32,7 @@ class BrowserBoundary:
         expected_origin = scope.get("scheme", "http") + "://" + host
         if origin and origin not in self.origins | {expected_origin}:
             return await reject(403, "untrusted_origin", "Cross-origin access is not allowed")
+        body_limit=25*1024*1024 if scope["path"]=="/api/backup/restore" else MAX_BODY
         mutation = scope["method"] in {"POST", "PUT", "PATCH", "DELETE"}
         if mutation and (headers.get("x-workbench-request") != "1" or
                          headers.get("sec-fetch-site") == "cross-site"):
@@ -40,8 +41,8 @@ class BrowserBoundary:
             return await reject(415, "json_required", "Use application/json")
         if mutation:
             try:
-                if int(headers.get("content-length", "0")) > MAX_BODY:
-                    return await reject(413, "body_limit", "Request body exceeds 256 KiB")
+                if int(headers.get("content-length", "0")) > body_limit:
+                    return await reject(413, "body_limit", "Request body exceeds the endpoint limit")
             except ValueError:
                 return await reject(400, "invalid_length", "Invalid Content-Length")
             body = bytearray()
@@ -50,8 +51,8 @@ class BrowserBoundary:
                 if event["type"] == "http.disconnect":
                     return
                 body.extend(event.get("body", b""))
-                if len(body) > MAX_BODY:
-                    return await reject(413, "body_limit", "Request body exceeds 256 KiB")
+                if len(body) > body_limit:
+                    return await reject(413, "body_limit", "Request body exceeds the endpoint limit")
                 if not event.get("more_body"):
                     break
             original_receive, delivered = receive, False

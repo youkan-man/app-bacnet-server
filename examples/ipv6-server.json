@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "schedules": [],
+  "calendars": [],
+  "files": [],
+  "trends": [],
+  "alarms": [],
+  "device": {
+    "accept_network_writes": false,
+    "instance": 100001,
+    "name": "Workbench Server",
+    "vendor_id": 999,
+    "description": "Engineering test device"
+  },
+  "network": {
+    "transport": "ipv6",
+    "secure_connect": null,
+    "ipv6_vmac": "0x010001",
+    "ipv6_interface": null,
+    "address": "[::1]:47808",
+    "mode": "normal",
+    "bbmd_address": null,
+    "bbmd_peers": [],
+    "foreign_ttl": 60,
+    "network_number": 0,
+    "allowed_networks": [
+      "::1/128"
+    ],
+    "allow_broadcast": false,
+    "timeout_seconds": 5.0
+  },
+  "objects": [
+    {
+      "identifier": "analog-input,1",
+      "name": "Zone temperature",
+      "commandable": false,
+      "properties": {
+        "present-value": 22.4,
+        "units": "degrees-celsius",
+        "cov-increment": 0.2,
+        "out-of-service": false
+      }
+    },
+    {
+      "identifier": "analog-output,1",
+      "name": "Temperature setpoint",
+      "commandable": true,
+      "properties": {
+        "present-value": 21.0,
+        "relinquish-default": 21.0,
+        "units": "degrees-celsius",
+        "cov-increment": 0.1
+      }
+    },
+    {
+      "identifier": "binary-value,1",
+      "name": "Plant enable",
+      "commandable": true,
+      "properties": {
+        "present-value": "inactive",
+        "relinquish-default": "inactive"
+      }
+    },
+    {
+      "identifier": "multi-state-value,1",
+      "name": "Operating mode",
+      "commandable": true,
+      "properties": {
+        "present-value": 1,
+        "relinquish-default": 1,
+        "number-of-states": 3,
+        "state-text": [
+          "Off",
+          "Heating",
+          "Cooling"
+        ]
+      }
+    }
+  ],
+  "vendors": []
+}

@@ -30,18 +30,19 @@ values and priorities are volatile; profile export is not a device backup servic
 
 The server repository owns the reusable Python package and shared browser
 workbench. The client repository pins an immutable server/core commit and supplies
-its own entry point, image and configuration. Each runs its own BACnet UDP endpoint;
+its own entry point, image and configuration. Each owns its own BACnet transport endpoint;
 the client does not require the server's HTTP API and can communicate with third-party
 BACnet devices. One pinned core avoids divergent codecs and security rules.
 
 ## Safety boundary
 
 Default HTTP and BACnet bindings are loopback. Outbound destinations must match
-explicit configured IPv4 CIDRs. Broadcast is opt-in. HTTP has Host/Origin checks,
+explicit configured IPv4/IPv6 CIDRs. Broadcast is opt-in. HTTP has Host/Origin checks,
 JSON-only mutation requests, a CSRF-resistant custom header, body limits and a
-same-origin CSP. These are not authentication. Use an authenticated TLS reverse
-proxy for remote access; never expose an unauthenticated engineering console or
-BACnet/UDP directly to the Internet.
+same-origin CSP. These browser controls complement the account/session and
+viewer/operator/admin authorization layer; they are not authentication themselves.
+Use configured accounts and a TLS reverse proxy for remote access; never expose
+an unauthenticated engineering console or BACnet/UDP directly to the Internet.
 
 ## Verification
 
@@ -58,3 +59,22 @@ The fetched Roadmap workflow requires an approved Baseline and an independent pl
 review. Neither existed in these empty repositories. No such approval, Logical ID
 or independent review is invented. Delivery remains a reviewable engineering branch;
 the workflow's formal completion gate is not asserted.
+
+## 0.2 ownership additions
+
+Auth owns account validation, session lifetime and role policy; request identity is
+passed by ContextVar, including to audit writes. Write arming is scoped to that
+identity rather than shared globally. AuditChain owns key/checkpoint semantics and
+is updated inside the Store transaction; snapshots never replace the audit chain.
+
+Operational models own typed schedules/calendars/files/trends/alarms. Managed object
+adapters provide persistence and bind upstream behavioral interpreters. Operations
+owns typed remote workflows and reports actual protocol replies. ObjectServices and
+EventServices add explicit bounded incoming handlers; they do not infer behavior
+from the mere existence of a schema. Network-created simple objects are volatile.
+
+SecureConnect owns operator-controlled credential files and atomic generations,
+not a CA or hub service. IPv6 owns direct socket binding and explicit VMAC resolution;
+BVLL/APDU encoding remains upstream. Browser operational pages never manufacture
+successful values. Snapshots validate all data before a single stopped-runtime
+transaction and use optimistic revision checking.

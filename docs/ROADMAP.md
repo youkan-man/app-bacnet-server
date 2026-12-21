@@ -1,25 +1,25 @@
-# Remaining delivery gates
+# Remaining delivery gates after 0.2
 
-This is an engineering implementation roadmap, not an approved formal Baseline.
-No independent approval or conformance sign-off is implied.
+## Addressed in this change
+Authentication/roles, session-scoped write arming, SC node/certificate/failover
+integration, IPv6 normal-node integration, Schedule/Calendar workflows, alarms and
+acknowledgement, persistent File/TrendLog, typed ReadRange/file clients, Workbench
+snapshots, HMAC audit verification, bounded object/list lifecycle services, BBMD/FDR
+and segmentation tests, actual COV renewal/cancellation, and dedicated GUI pages.
 
-## Full standard support
-Define the normative edition/addenda and PICS/BIBB targets, then implement and test
-the missing service behaviors and standard object algorithms listed in COVERAGE.md.
-Keep schemas, handlers and verified behavior separately reported.
+## Still open
+1. Native serial MS/TP, IPv6 BBMD/FDR, legacy data links, complete router management,
+   and real-network qualification for multicast/failover/segmentation edge cases.
+2. All standard optional domain object algorithms and service semantics, including
+   full Life Safety, Access Control, Elevator and every alarm/enrollment algorithm.
+3. Standard Device Backup/Restore state-machine behavior, all SC Network Port and
+   certificate File commands, record-oriented local File objects, arbitrary schedule
+   data types/calendar patterns in visual editors, and full live-state persistence.
+4. Production CA/CRL integration, external audit-checkpoint storage, independent
+   security assessment, long-duration load/renewal testing and hardware acceptance.
+5. Licensed normative edition/addenda baseline, explicit device-profile/BIBB targets,
+   accurate PICS, applicable 135.1 conformance testing and any required BTL certification.
 
-## Transport integration
-Add and test BACnet/SC certificate/trust/hub/failover management, IPv6 and native
-MS/TP support. Validate BBMD/FDR, routers and segmentation across real topologies.
-
-## Operator workflows
-Complete alarm/event acknowledgement, Schedule/Calendar visual editing, persistent
-TrendLog/ReadRange, file/backup/restore workflows and object lifecycle management.
-
-## Production boundary
-Add user authentication/roles and scoped operation approvals, tamper-resistant
-long-term audit storage, package/image locks with security scanning, deployment
-runbooks, hardware interoperability and the applicable conformance tests.
-
-The current repositories deliberately provide no auto-merge, no privileged host
-access and no automatic deployment into an existing building network.
+This repository has no approved formal Baseline or independent review sign-off.
+Draft PR state remains appropriate while the original all-standard scope is open.
+No production deployment, infrastructure repair or automatic merge is performed.

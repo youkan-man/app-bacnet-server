@@ -2,10 +2,10 @@
 import math
 from typing import Any
 
-from bacpypes3.constructeddata import Sequence
-from bacpypes3.json import sequence_to_json
+from bacpypes3.constructeddata import Sequence, AnyAtomic, Any as BACnetAny
+from bacpypes3.json.util import taglist_to_json_list
 from bacpypes3.primitivedata import (
-    Null, ObjectIdentifier, Enumerated, Date, Time, BitString,
+    Null, ObjectIdentifier, Enumerated, Date, Time, BitString, attr_to_asn1,
 )
 
 
@@ -16,8 +16,14 @@ def json_value(value: Any, depth: int = 0) -> Any:
         return None
     if isinstance(value, (ObjectIdentifier, Enumerated, Date, Time)):
         return str(value)
+    if isinstance(value, AnyAtomic):
+        return json_value(value.get_value(),depth+1)
+    if isinstance(value, BACnetAny):
+        return json_value(taglist_to_json_list(value.tagList),depth+1)
     if isinstance(value, Sequence):
-        return json_value(sequence_to_json(value), depth + 1)
+        return {(value._element_names.get(name) or attr_to_asn1(name)):
+                json_value(getattr(value,name),depth+1)
+                for name in value._elements if getattr(value,name) is not None}
     if isinstance(value, bytes):
         return value.hex()
     if isinstance(value, dict):

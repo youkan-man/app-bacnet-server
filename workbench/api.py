@@ -14,6 +14,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
 from . import __version__
+from .auth import Auth, Authentication, install_auth_routes
+from .operations import Operations
+from .snapshots import Restore, export_snapshot, restore_snapshot
+from .secure_connect import CertificateInstall
+from .operational_models import TrendRead, FileRead, FileWrite, AlarmRead, AlarmAck, RemoteObject, ScheduleWrite, CalendarWrite
 from .catalog import catalog
 from .errors import WorkbenchError
 from .models import Model, Profile, Read, Write, Discover, Subscription, ServiceRequest, default_profile, Network
@@ -70,11 +75,12 @@ def initial_profile(settings: Settings) -> Profile:
 def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     owns_store = store is None
+    auth = Auth(settings)
 
     @asynccontextmanager
     async def lifespan(app):
         database = store or Store(settings.state_dir / "workbench.sqlite3", initial_profile(settings))
-        runtime = Runtime(database, settings.role)
+        runtime = Runtime(database, settings.role, settings.sc_credentials_dir)
         app.state.store, app.state.runtime = database, runtime
         app.state.streams = 0
         if settings.autostart:
@@ -91,6 +97,8 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     app = FastAPI(title="BACnet Workbench", version=__version__, lifespan=lifespan,
                   docs_url=None, redoc_url=None)
+    app.add_middleware(Authentication, auth=auth)
+    install_auth_routes(app, auth)
     app.add_middleware(BrowserBoundary, allowed_hosts=settings.allowed_hosts,
                        allowed_origins=settings.allowed_origins)
 
@@ -105,7 +113,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.get("/ready")
     async def ready(request: Request):
         result = request.app.state.runtime.status()
-        return JSONResponse(result, status_code=200 if result["phase"] == "running" else 503)
+        return JSONResponse(result, status_code=200 if result["transport_ready"] else 503)
 
     @app.get("/api/status")
     async def status(request: Request):
@@ -115,6 +123,15 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     async def profile(request: Request):
         revision, value = request.app.state.store.profile()
         return {"revision": revision, "profile": value.model_dump()}
+
+    @app.get("/api/backup/export")
+    async def snapshot_export(request: Request):
+        snapshot=export_snapshot(request.app.state.store)
+        return JSONResponse(snapshot,headers={"Content-Disposition":'attachment; filename="bacnet-snapshot.json"'})
+
+    @app.post("/api/backup/restore")
+    async def snapshot_restore(value: Restore, request: Request):
+        return await restore_snapshot(request.app.state.runtime,value)
 
     @app.get("/api/profile/export")
     async def export_profile(request: Request):
@@ -176,6 +193,42 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     async def service(value: ServiceRequest, request: Request):
         return {"result": await request.app.state.runtime.service(value)}
 
+    @app.post("/api/trend/read")
+    async def trend_read(value: TrendRead, request: Request):
+        return await Operations(request.app.state.runtime).trend_read(value)
+
+    @app.post("/api/files/read")
+    async def file_read(value: FileRead, request: Request):
+        return await Operations(request.app.state.runtime).file_read(value)
+
+    @app.post("/api/files/write")
+    async def file_write(value: FileWrite, request: Request):
+        return await Operations(request.app.state.runtime).file_write(value)
+
+    @app.post("/api/alarms/read")
+    async def alarm_read(value: AlarmRead, request: Request):
+        return await Operations(request.app.state.runtime).alarm_read(value)
+
+    @app.post("/api/alarms/ack")
+    async def alarm_ack(value: AlarmAck, request: Request):
+        return await Operations(request.app.state.runtime).alarm_ack(value)
+
+    @app.post("/api/schedule/read")
+    async def schedule_read(value: RemoteObject, request: Request):
+        return {"items":await Operations(request.app.state.runtime).structured_read(value,"schedule")}
+
+    @app.post("/api/calendar/read")
+    async def calendar_read(value: RemoteObject, request: Request):
+        return {"items":await Operations(request.app.state.runtime).structured_read(value,"calendar")}
+
+    @app.post("/api/schedule/write")
+    async def schedule_write(value: ScheduleWrite, request: Request):
+        return await Operations(request.app.state.runtime).structured_write(value,"schedule")
+
+    @app.post("/api/calendar/write")
+    async def calendar_write(value: CalendarWrite, request: Request):
+        return await Operations(request.app.state.runtime).structured_write(value,"calendar")
+
     @app.get("/api/local-objects")
     async def local_objects(request: Request):
         return {"items": request.app.state.runtime.local_objects()}
@@ -195,6 +248,41 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.get("/api/catalog")
     async def get_catalog():
         return catalog()
+
+    @app.get("/api/certificates")
+    async def certificate_metadata(request: Request):
+        return request.app.state.runtime.credentials.metadata()
+
+    @app.post("/api/certificates/csr")
+    async def certificate_csr(request: Request):
+        runtime=request.app.state.runtime
+        async with runtime._lifecycle:
+            if runtime.app:
+                raise WorkbenchError("stop_before_edit","Stop the runtime before changing credentials",409)
+            _, profile=runtime.store.profile()
+            if not profile.network.secure_connect:
+                raise WorkbenchError("sc_profile_required","Configure a Secure Connect profile first",409)
+            result=runtime.credentials.csr(profile.device.name,profile.network.secure_connect.device_uuid)
+            runtime.store.event("certificate.csr_created",{"private_key_exported":False})
+            return result
+
+    @app.post("/api/certificates/activate")
+    async def certificate_activate(value: CertificateInstall, request: Request):
+        runtime=request.app.state.runtime
+        async with runtime._lifecycle:
+            if runtime.app:
+                raise WorkbenchError("stop_before_edit","Stop the runtime before activating credentials",409)
+            try:
+                result=runtime.credentials.activate(value)
+            except ValueError as error:
+                raise WorkbenchError("certificate_rejected",str(error)[:256],422) from error
+            runtime.store.event("certificate.activated",{"fingerprint":result.get("fingerprint_sha256")})
+            return result
+
+    @app.get("/api/audit/verify")
+    async def audit_verify(request: Request):
+        with request.app.state.store._lock:
+            return request.app.state.store.audit.verify()
 
     @app.get("/api/events")
     async def events(request: Request, after: int | None = Query(None, ge=0),
@@ -218,6 +306,8 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             cursor = after
             try:
                 while not await request.is_disconnected():
+                    if auth.enabled and auth.actor(request.headers.get("cookie")) is None:
+                        break
                     items = request.app.state.store.events(cursor, 200)
                     for event in items:
                         cursor = event["id"]

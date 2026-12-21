@@ -68,7 +68,7 @@ def main():
             for url in urls:
                 ready(url)
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch()
+                browser = playwright.chromium.launch(executable_path=os.getenv("BROWSER_EXECUTABLE_PATH") or None)
                 context = browser.new_context(viewport={"width":1440,"height":960}, locale="ja-JP")
                 page = context.new_page()
                 errors = []

@@ -16,6 +16,10 @@ jobs:
           git remote add origin "https://github.com/$SOURCE_REPO.git"
           git fetch --depth=1 origin "$SOURCE_SHA"
           git checkout --detach FETCH_HEAD
+      - name: Set up Python 3.13 for BACnet/SC issuer verification
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
       - name: Install runtime and test dependencies
         run: |
           python3 -m venv .venv
@@ -27,6 +31,8 @@ jobs:
         run: |
           .venv/bin/python scripts/inspect_stack.py
           node --check workbench/static/app.js
+          node --check workbench/static/operations.js
+          .venv/bin/pip check
       - name: Unit, API, and real BACnet UDP tests
         run: .venv/bin/python -m pytest -q --junitxml=artifacts/pytest.xml
       - name: Install browser and Japanese fonts
@@ -35,7 +41,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fonts-noto-cjk
       - name: Browser interactions and screenshots
-        run: .venv/bin/python scripts/browser_check.py
+        run: |
+          .venv/bin/python scripts/browser_check.py
+          .venv/bin/python scripts/browser_operations.py
       - name: Container build and isolated startup
         run: |
           docker build -t bacnet-workbench:test .

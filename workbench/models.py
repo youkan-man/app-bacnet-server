@@ -56,7 +56,14 @@ class Device(Model):
     description: str = Field(default="Engineering test device", max_length=1024)
 
 
+from .secure_connect import SecureConnectConfig
+
+
 class Network(Model):
+    transport: Literal["ipv4", "ipv6", "sc"] = "ipv4"
+    secure_connect: SecureConnectConfig | None = None
+    ipv6_vmac: str = Field(default="0x010001", pattern=r"^0x[0-9a-fA-F]{6}$")
+    ipv6_interface: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]{1,32}$")
     address: str = Field(default="127.0.0.1:47808", min_length=1, max_length=128)
     mode: Literal["normal", "foreign", "bbmd"] = "normal"
     bbmd_address: str | None = Field(default=None, max_length=128)
@@ -73,8 +80,6 @@ class Network(Model):
         result = []
         for value in values:
             network = ipaddress.ip_network(value, strict=True)
-            if network.version != 4:
-                raise ValueError("This release supports IPv4 BACnet/IP only")
             result.append(str(network))
         return result
 
@@ -82,6 +87,18 @@ class Network(Model):
     @classmethod
     def binding(cls, value: str | None) -> str | None:
         if value is None:
+            return value
+        if re.fullmatch(r"0x[0-9A-Fa-f]{12}",value):
+            if value.lower() in {"0x000000000000","0xffffffffffff"}:
+                raise ValueError("Reserved SC VMAC")
+            return value.lower()
+        if value.startswith("["):
+            match=re.fullmatch(r"\[([0-9a-fA-F:]+)\](?::([0-9]{1,5}))?",value)
+            if not match or not 1<=int(match.group(2) or 47808)<=65535:
+                raise ValueError("Use literal [IPv6]:UDP-port")
+            ip=ipaddress.IPv6Address(match.group(1))
+            if ip.is_unspecified or ip.is_multicast:
+                raise ValueError("Use an IPv6 unicast address")
             return value
         # Explicit literal IPv4 only: no DNS, URL, routed-address or interface guessing.
         match = re.fullmatch(r"(\d+\.\d+\.\d+\.\d+)(?:/(\d{1,2}))?(?::(\d{1,5}))?", value)
@@ -101,10 +118,31 @@ class Network(Model):
 
     @model_validator(mode="after")
     def bbmd_requirements(self) -> "Network":
+        if self.transport=="sc":
+            if self.secure_connect is None or not self.address.startswith("0x") or self.mode!="normal" or self.bbmd_address or self.bbmd_peers:
+                raise ValueError("SC requires a VMAC, secure_connect configuration, and normal mode without BBMD")
+        elif self.transport=="ipv6":
+            if not self.address.startswith("[") or self.secure_connect or self.mode!="normal" or self.bbmd_address or self.bbmd_peers:
+                raise ValueError("IPv6 normal mode requires [IPv6]:port and no IPv4 BBMD/SC settings")
+            if any(ipaddress.ip_network(n).version!=6 for n in self.allowed_networks):
+                raise ValueError("IPv6 transport requires IPv6 allowed networks")
+            if self.ipv6_vmac.lower() in {"0x000000","0xffffff"}:
+                raise ValueError("Reserved IPv6 VMAC")
+            if self.allow_broadcast and not self.ipv6_interface:
+                raise ValueError("IPv6 multicast requires an explicit interface")
+        elif self.secure_connect is not None or self.address.startswith(("0x","[")) or any(ipaddress.ip_network(n).version!=4 for n in self.allowed_networks):
+            raise ValueError("IPv4 transport cannot use SC configuration or IPv6 networks")
         if self.mode == "foreign" and not self.bbmd_address:
             raise ValueError("Foreign device mode requires bbmd_address")
         if self.mode == "bbmd" and not self.allow_broadcast:
             raise ValueError("BBMD mode requires explicit broadcast permission")
+        if self.transport=="ipv4":
+            for address in ([self.bbmd_address] if self.bbmd_address else [])+self.bbmd_peers:
+                if address.startswith(("0x","[")) or "/" in address:
+                    raise ValueError("BBMD destinations must be literal IPv4[:port]")
+                ip=ipaddress.IPv4Address(address.split(":")[0])
+                if ip.is_multicast or ip.is_unspecified or not any(ip in ipaddress.ip_network(n) for n in self.allowed_networks):
+                    raise ValueError("BBMD destination is outside allowed networks")
         return self
 
 
@@ -175,8 +213,16 @@ class Vendor(Model):
         return self
 
 
+from .operational_models import ScheduleSpec, CalendarSpec, FileSpec, TrendSpec, AlarmSpec
+
+
 class Profile(Model):
     schema_version: Literal[1] = 1
+    schedules: list[ScheduleSpec] = Field(default_factory=list,max_length=32)
+    calendars: list[CalendarSpec] = Field(default_factory=list,max_length=32)
+    files: list[FileSpec] = Field(default_factory=list,max_length=32)
+    trends: list[TrendSpec] = Field(default_factory=list,max_length=16)
+    alarms: list[AlarmSpec] = Field(default_factory=list,max_length=64)
     device: Device = Field(default_factory=Device)
     network: Network = Field(default_factory=Network)
     objects: list[Point] = Field(default_factory=list, max_length=1000)
@@ -190,6 +236,14 @@ class Profile(Model):
             raise ValueError("Duplicate object names")
         if self.device.name in {p.name for p in self.objects} or "NetworkPort-1" in {p.name for p in self.objects}:
             raise ValueError("Object name collides with a runtime-owned object")
+        configured = [(p.identifier,p.name) for p in self.objects]
+        for kind, items in [("schedule",self.schedules),("calendar",self.calendars),("file",self.files),
+                            ("trend-log",self.trends),("analog-value",self.alarms)]:
+            configured.extend((f"{kind},{p.instance}",p.name) for p in items)
+        if len({key for key,_ in configured}) != len(configured) or len({name for _,name in configured}) != len(configured):
+            raise ValueError("Behavioral objects must have unique identifiers and names")
+        if sum(f.max_bytes for f in self.files)>8388608 or sum(t.buffer_size for t in self.trends)>20000:
+            raise ValueError("File or trend aggregate storage budget exceeded")
         ids = [vendor.vendor_id for vendor in self.vendors]
         if len(set(ids)) != len(ids):
             raise ValueError("Duplicate vendor schemas")

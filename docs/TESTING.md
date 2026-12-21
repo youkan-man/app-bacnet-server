@@ -27,6 +27,24 @@ Artifacts from a failed run may contain only the steps reached before failure.
 Use the workflow conclusion and the specific step conclusions; artifact existence
 does not mean success.
 
-Not tested by this suite: real hardware, serial links, BACnet/SC trust or failover,
-BBMD across subnets, multi-day COV renewal, power-loss recovery, full protocol
-conformance, long-term load, multi-user authorization and physical-process safety.
+Not tested by this suite: third-party hardware, serial links, independently
+implemented BACnet/SC peers, routed multi-subnet field deployments, multi-day COV
+soak, power-loss recovery, full protocol conformance, long-term load and
+physical-process safety. Account/session/role behavior is tested in the additional
+suites below; this is not an external security audit.
+
+## 0.2 additional suites
+
+- test_auth: password hashes, rate limits, roles, sessions, session-scoped write arms.
+- test_audit/test_snapshots: tamper/retention/restart, snapshot validation and atomic rollback.
+- test_operational: actual Schedule/Calendar, alarm acknowledgement, AtomicFile and persistent ReadRange.
+- test_secure_connect: real TLS 1.3/WebSocket hubs, trust failures and primary-to-failover communication.
+- test_ipv6: real IPv6 UDP and explicit BVLL VMAC resolution; no IPv6 socket mocks.
+- test_object_services: real Create/Delete/List operations and protected-object rejection.
+- test_transport_regressions: loopback BBMD/FDR, segmented response, actual COV refresh beyond its original lease.
+- scripts/browser_operations.py: actual authenticated browser operations against live BACnet objects, including snapshot restore.
+
+A local container's managed browser denied localhost navigation with ERR_BLOCKED_BY_ADMINISTRATOR.
+That browser policy was not modified or bypassed. Browser evidence is produced by the
+existing authorized GitHub Actions Chromium job instead. Local protocol/API tests and
+CI/browser tests are separate evidence categories.
