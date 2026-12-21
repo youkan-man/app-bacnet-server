@@ -181,7 +181,7 @@ $("deviceRows").addEventListener("click", (event) => {
   perform($("browseButton"),"取得中…",browseRemote);
 });
 function sourceAddress() {
-  return $("objectSource").value === "local" ? state.status.network.address.split("/")[0] : $("browseAddress").value.trim();
+  return $("objectSource").value === "local" ? state.status.network.address.replace(/\/\d+(?=:|$)/,"") : $("browseAddress").value.trim();
 }
 async function browseRemote() {
   const generation=++state.objectGeneration;

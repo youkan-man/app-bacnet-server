@@ -217,7 +217,10 @@ class Runtime:
                     if isinstance(result, str) and result in {"-no object class-", "-no property type-"}:
                         raise WorkbenchError("unknown_datatype", result, 422)
             value = json_value(result)
-            self.store.event(name, {**details, "outcome": "acknowledged" if mutation else "received", "value": value})
+            outcome = "acknowledged" if mutation else "received"
+            if isinstance(value, dict) and value.get("response_expected") is False:
+                outcome = "sent_unconfirmed"
+            self.store.event(name, {**details, "outcome": outcome, "value": value})
             return value
         except asyncio.TimeoutError as exc:
             self.stats["failures"] += 1
@@ -234,15 +237,6 @@ class Runtime:
             self.stats["failures"] += 1
             self.store.event(name + ".failed", {**details, "error": str(exc)[:512]})
             raise WorkbenchError("invalid_operation", str(exc)[:512], 422) from exc
-
-    async def discover(self, request: Discover) -> list[dict]:
-        app = self._live()
-        target = self.target(request.address, broadcast=True)
-        replies = await self._execute("discovery", {"address": str(target)},
-            lambda: app.who_is(request.low, request.high, address=target, timeout=request.timeout))
-        # _execute serializes APDUs but source is PCI metadata; use the live cache
-        # by making the operation produce the complete discovery record instead.
-        return replies
 
     async def discover_devices(self, request: Discover) -> list[dict]:
         app = self._live()
@@ -293,7 +287,7 @@ class Runtime:
                     for o, p, i, v in rows]
         return await self._execute("property.read_multiple", {"address": address}, perform)
 
-    async def _write_apdu(self, request: Write, target):
+    async def _write_parts(self, request: Write, target):
         app = self._live()
         info = await app.get_vendor_info(device_address=target)
         objid = await app.parse_object_identifier(request.object_id, vendor_info=info)
@@ -320,8 +314,12 @@ class Runtime:
                 raise ValueError("Unknown structured value fields")
         else:
             value = datatype(request.value)
+        return objid, prop.propertyIdentifier, index, value
+
+    async def _write_apdu(self, request: Write, target):
+        objid, prop, index, value = await self._write_parts(request, target)
         apdu = WritePropertyRequest(
-            objectIdentifier=objid, propertyIdentifier=prop.propertyIdentifier,
+            objectIdentifier=objid, propertyIdentifier=prop,
             propertyValue=value, destination=target,
         )
         if index is not None:
@@ -350,13 +348,15 @@ class Runtime:
         async def perform():
             grouped = {}
             for request in requests:
-                apdu = await self._write_apdu(request, target)
-                kwargs = {"propertyIdentifier": apdu.propertyIdentifier, "propertyValue": apdu.propertyValue}
-                if apdu.propertyArrayIndex is not None:
-                    kwargs["propertyArrayIndex"] = apdu.propertyArrayIndex
-                if apdu.priority is not None:
-                    kwargs["priority"] = apdu.priority
-                grouped.setdefault(apdu.objectIdentifier, []).append(PropertyValue(**kwargs))
+                objid, prop, index, value = await self._write_parts(request, target)
+                # PropertyValue uses context tag 2, unlike WriteProperty's tag 3.
+                # Supply the typed value so the codec creates the correct wrapper.
+                kwargs = {"propertyIdentifier": prop, "propertyValue": value}
+                if index is not None:
+                    kwargs["propertyArrayIndex"] = index
+                if request.priority is not None:
+                    kwargs["priority"] = request.priority
+                grouped.setdefault(objid, []).append(PropertyValue(**kwargs))
             specs = [WriteAccessSpecification(objectIdentifier=obj, listOfProperties=props)
                      for obj, props in grouped.items()]
             result = await app.request(WritePropertyMultipleRequest(
@@ -436,7 +436,8 @@ class Runtime:
                     while True:
                         prop, value = await context.get_value()
                         value = json_value(value)
-                        meta["last_value"] = value
+                        if str(prop) == "present-value":
+                            meta["last_value"] = value
                         self.stats["notifications"] += 1
                         self.store.event("cov.notification", {
                             "id": subscription_id, "address": request.address,
