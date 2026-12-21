@@ -36,6 +36,7 @@ def ready(url):
 
 
 def snapshot(page, name):
+    page.evaluate("window.scrollTo(0, 0)")
     page.screenshot(path=str(ARTIFACTS / (name + ".png")), full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), (
         "Page-level horizontal overflow: " + name)
@@ -77,7 +78,9 @@ def main():
                 expect(page.locator("#objectRows")).to_contain_text("Zone temperature")
                 snapshot(page, "server-objects-desktop")
                 page.locator('[data-inspect="analog-output,1"]').click()
-                page.locator("#readButton").click()
+                with page.expect_response(lambda r: r.url.endswith("/api/read") and r.request.method == "POST") as reading:
+                    page.locator("#readButton").click()
+                assert reading.value.status == 200
                 expect(page.locator("#readResult")).to_have_text(re.compile(r"^21(?:\.0)?$"))
                 snapshot(page, "server-inspector-desktop")
                 page.locator("#inspectorClose").click()
@@ -100,7 +103,9 @@ def main():
                 client.locator("[data-device]").click()
                 expect(client.locator("#objectRows")).to_contain_text("Zone temperature")
                 client.locator('[data-inspect="analog-output,1"]').click()
-                client.locator("#readButton").click()
+                with client.expect_response(lambda r: r.url.endswith("/api/read") and r.request.method == "POST") as reading:
+                    client.locator("#readButton").click()
+                assert reading.value.status == 200
                 expect(client.locator("#readResult")).to_have_text(re.compile(r"^21(?:\.0)?$"))
                 client.locator("#armToggle").click()
                 expect(client.locator("#confirmDialog")).to_be_visible()
@@ -133,6 +138,12 @@ def main():
                 snapshot(client, "client-inspector-mobile")
                 client.locator("#themeToggle").click()
                 snapshot(client, "client-inspector-mobile-light")
+                # Long names remain text, and unsupported properties remain errors.
+                client.locator("#propertyId").fill("property-that-does-not-exist")
+                client.locator("#readButton").click()
+                expect(client.locator("#notice.error")).to_be_visible()
+                snapshot(client, "client-error-mobile")
+                client.locator("#propertyId").fill("present-value")
                 client.locator('[data-view="profile"]').click()
                 snapshot(client, "client-profile-mobile")
                 assert not errors, "Browser script errors: " + "; ".join(errors)

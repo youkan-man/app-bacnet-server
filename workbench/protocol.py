@@ -14,7 +14,7 @@ from bacpypes3.apdu import (
     ConfirmedRequestPDU, Error, ErrorRejectAbortNack, ErrorSequence, SimpleAckPDU,
     WritePropertyRequest, WritePropertyMultipleRequest,
 )
-from bacpypes3.basetypes import PropertyReference, PropertyValue, WriteAccessSpecification
+from bacpypes3.basetypes import ErrorType, PropertyReference, PropertyValue, WriteAccessSpecification
 from bacpypes3.constructeddata import Array, Sequence
 from bacpypes3.json import json_to_sequence
 from bacpypes3.pdu import Address, LocalBroadcast
@@ -284,7 +284,7 @@ class Runtime:
             if isinstance(rows, PROTOCOL_ERRORS):
                 raise rows
             return [{"object_id": str(o), "property_id": str(p), "array_index": i,
-                     "value": json_value(v), "error": type(v).__name__ == "ErrorType"}
+                     "value": json_value(v), "error": isinstance(v, ErrorType)}
                     for o, p, i, v in rows]
         return await self._execute("property.read_multiple", {"address": address}, perform)
 

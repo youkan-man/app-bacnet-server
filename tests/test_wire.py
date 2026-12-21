@@ -122,3 +122,12 @@ async def test_unknown_property_is_error(peers):
     server, client, address = peers
     with pytest.raises(WorkbenchError):
         await client.read(Read(address=address,object_id="analog-input,999",property_id="present-value"))
+
+
+async def test_rpm_partial_errors_remain_explicit(peers):
+    server, client, address = peers
+    rows = await client.read_multiple(address, [{
+        "object_id":"binary-value,1", "properties":["present-value","units"]}])
+    assert rows[0]["error"] is False
+    assert rows[1]["error"] is True
+    assert rows[1]["value"]["error-code"] == "unknown-property"

@@ -9,3 +9,16 @@ dialog{width:min(560px,calc(100% - 32px));border:1px solid var(--line);border-ra
 @media(max-width:1200px){.shell{grid-template-columns:190px minmax(0,1fr)}main{padding:20px}.object-layout.inspecting{grid-template-columns:minmax(0,1fr)}.inspector{max-width:none}.inspector form{max-width:100%}.topbar{align-items:flex-start;flex-direction:column;gap:12px}.topbar .actions{justify-content:flex-start}}
 @media(max-width:760px){.shell{display:block}.sidebar{height:auto;position:static;padding:14px;border-right:0;border-bottom:1px solid var(--line);gap:12px}.brand{font-size:17px;padding:0}.brand br{display:none}.brand span{display:flex;gap:5px}.brand svg{width:28px;height:28px}.role{position:absolute;right:14px;top:16px;margin:0;font-size:14px}nav{flex-direction:row;flex-wrap:wrap;gap:4px}nav button{font-size:14px;padding:7px 9px;min-height:38px;gap:6px}nav button span{font-size:17px;width:17px}.theme{align-self:flex-end;margin:0;min-height:34px;padding:4px 10px;font-size:14px}main{padding:16px 12px 28px}.topbar{gap:10px;margin-bottom:12px}h1{font-size:23px}.topbar .actions{gap:7px}.topbar .actions button{padding:7px 10px;font-size:14px}.badge{padding:4px 8px;font-size:14px}.statusline{gap:8px 16px;margin-bottom:14px;padding-bottom:13px}.toolbar.panel,form.panel{padding:13px}.toolbar{gap:10px}.toolbar label,.toolbar label.grow{flex:1 1 160px}.toolbar button{flex:0 0 auto}.editor-grid{grid-template-columns:1fr}.tablewrap table{min-width:570px}.tablebar{margin-top:13px}.tablebar input{flex-basis:100%}.profile-editor{min-height:460px}.vendor-editor{padding:12px}.trend-panel svg{height:150px}.theme{position:absolute;right:14px;top:61px}.sidebar nav{padding-right:0;margin-top:24px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* Keep technical identifiers and numeric values intact in horizontally scrollable tables. */
+#objectLayout table{min-width:720px}
+#objectRows td:nth-child(1){min-width:155px;white-space:nowrap;overflow-wrap:normal}
+#objectRows td:nth-child(2){min-width:160px}
+#objectRows td:nth-child(3){min-width:90px;white-space:nowrap;overflow-wrap:normal}
+#objectRows td:nth-child(4){min-width:140px;white-space:nowrap;overflow-wrap:normal}
+@media(max-width:760px){
+  .sidebar{gap:10px}
+  .sidebar nav{margin-top:0}
+  .theme{position:static;align-self:flex-end;margin:0}
+  .brand span{display:block}
+}

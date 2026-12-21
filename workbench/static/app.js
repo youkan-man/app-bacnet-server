@@ -14,6 +14,9 @@ function node(tag, attrs, ...children) {
 }
 function textValue(value) {
   if (value === undefined || value === null) return "—";
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return new Intl.NumberFormat("ja-JP",{maximumSignificantDigits:7,useGrouping:false}).format(value);
+  }
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 function notice(message, error=false) {
@@ -59,6 +62,7 @@ async function perform(button, label, action) {
     button.removeAttribute("aria-busy");
     button.disabled = false;
     controls();
+    if (document.activeElement === $("main") && !button.disabled) button.focus({preventScroll:true});
   }
 }
 function controls() {
@@ -99,7 +103,8 @@ function confirmOperation(title, details, action="実行") {
     dialog.returnValue = "cancel";
     dialog.addEventListener("close", () => {
       resolve(dialog.returnValue === "accept");
-      if (previous && previous.isConnected) previous.focus();
+      if (previous && previous.isConnected && !previous.disabled) previous.focus({preventScroll:true});
+      else $("main").focus({preventScroll:true});
     }, {once:true});
     dialog.showModal();
   });
