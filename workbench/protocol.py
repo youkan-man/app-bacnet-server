@@ -351,7 +351,7 @@ class Runtime:
             grouped = {}
             for request in requests:
                 apdu = await self._write_apdu(request, target)
-                kwargs = {"propertyIdentifier": apdu.propertyIdentifier, "value": apdu.propertyValue}
+                kwargs = {"propertyIdentifier": apdu.propertyIdentifier, "propertyValue": apdu.propertyValue}
                 if apdu.propertyArrayIndex is not None:
                     kwargs["propertyArrayIndex"] = apdu.propertyArrayIndex
                 if apdu.priority is not None:
