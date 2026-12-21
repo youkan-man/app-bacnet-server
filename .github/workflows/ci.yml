@@ -1,0 +1,31 @@
+name: Workbench validation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact public commit without credentials
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          git init .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          git fetch --depth=1 origin "$SOURCE_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Install pinned runtime and test dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -e '.[test]'
+      - name: Inspect protocol contract
+        run: |
+          .venv/bin/python scripts/inspect_stack.py
+      - name: Test
+        run: |
+          if [ -d tests ]; then .venv/bin/python -m pytest -q; fi
+      - name: Container build
+        run: |
+          if [ -f Dockerfile ]; then docker build -t bacnet-workbench:test .; fi
