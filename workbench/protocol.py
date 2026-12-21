@@ -245,6 +245,7 @@ class Runtime:
             replies = await app.who_is(request.low, request.high, address=target, timeout=request.timeout)
             result = []
             for reply in replies[:256]:
+                await app.device_info_cache.set_device_info(reply)
                 row = {
                     "address": str(reply.pduSource), "instance": int(reply.iAmDeviceIdentifier[1]),
                     "vendor_id": int(reply.vendorID),

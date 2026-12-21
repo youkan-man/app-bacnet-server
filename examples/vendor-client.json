@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "device": {
+    "instance": 390011,
+    "name": "Custom Vendor Test Client",
+    "vendor_id": 999,
+    "accept_network_writes": false
+  },
+  "network": {
+    "address": "127.0.0.1:47809",
+    "mode": "normal",
+    "allowed_networks": [
+      "127.0.0.0/8"
+    ],
+    "allow_broadcast": false,
+    "timeout_seconds": 5
+  },
+  "objects": [],
+  "vendors": [
+    {
+      "vendor_id": 39001,
+      "properties": [
+        {
+          "name": "qualityIndex",
+          "identifier": 512,
+          "datatype": "real"
+        }
+      ],
+      "objects": [
+        {
+          "name": "customSensor",
+          "identifier": 128,
+          "base": "analog-value",
+          "properties": [
+            "qualityIndex"
+          ]
+        }
+      ]
+    }
+  ]
+}
