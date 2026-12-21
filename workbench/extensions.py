@@ -75,7 +75,9 @@ def point_class(profile: Profile, point: Point) -> type:
         if cls not in _commandable_classes:
             _commandable_classes[cls] = type(
                 "WorkbenchCommandable" + cls.__name__, (Commandable, cls),
-                {"__module__": __name__},
+                {"__module__": __name__, "_vendor_id": None,
+                 "__annotations__": {"objectIdentifier": cls._object_identifier_class,
+                                     "objectType": cls._elements["objectType"]}},
             )
         cls = _commandable_classes[cls]
     return cls
@@ -83,7 +85,12 @@ def point_class(profile: Profile, point: Point) -> type:
 
 def build_point(profile: Profile, point: Point):
     cls = point_class(profile, point)
-    document = {"object-identifier": point.identifier, "object-name": point.name, **point.properties}
+    info = get_vendor_info(profile.device.vendor_id)
+    kind, instance = point.identifier.split(",")
+    # Normalize extension aliases at the configuration boundary; wire identifiers
+    # carry numeric object types, not vendor-specific human-readable aliases.
+    identifier = f"{int(info.object_type(kind))},{int(instance)}"
+    document = {"object-identifier": identifier, "object-name": point.name, **point.properties}
     # JSON has one numeric spelling; the upstream JSON codec requires float for REAL.
     for name, datatype in cls._elements.items():
         key = attr_to_asn1(name)
