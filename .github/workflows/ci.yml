@@ -32,6 +32,7 @@ jobs:
           .venv/bin/python scripts/inspect_stack.py
           node --check workbench/static/app.js
           node --check workbench/static/operations.js
+          node scripts/test_value_formats.cjs
           .venv/bin/pip check
       - name: Unit, API, and real BACnet UDP tests
         run: .venv/bin/python -m pytest -q --junitxml=artifacts/pytest.xml

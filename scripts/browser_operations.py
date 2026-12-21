@@ -67,7 +67,7 @@ def main():
                     browser=pw.chromium.launch(executable_path=os.getenv('BROWSER_EXECUTABLE_PATH') or None)
                     context=browser.new_context(viewport={'width':1440,'height':1000},locale='ja-JP',accept_downloads=True)
                     page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                    page.goto(url);shot(page,'auth-login-desktop');login(page,'admin',password)
+                    page.goto(url);expect(page.locator('#loginForm')).to_be_visible();shot(page,'auth-login-desktop');login(page,'admin',password)
                     expect(page.locator('#identityLabel')).to_contain_text('admin / admin')
                     page.locator('#armToggle').click();confirm(page)
                     page.locator('[data-view="alarms"]').click();page.locator('#alarmRead').click()

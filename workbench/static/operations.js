@@ -61,11 +61,7 @@ $("plannerLoad").addEventListener("click",()=>{
     fillPlanner(item);notice("プロファイルの定義を読み込みました。");
   }catch(error){notice(error.message,true);}
 });
-function concreteDate(value){
-  const match=String(value).match(/^\d{4}-\d\d-\d\d/);
-  if(!match)throw new Error("日付パターン・週日指定はJSONプロパティ画面で編集してください。");
-  return match[0];
-}
+const concreteDate=BACnetValueFormats.concreteDate;
 function applyRemotePlanner(rows){
   const map=Object.fromEntries(rows.filter(row=>!row.error).map(row=>[row.property_id,row.value]));
   let definition={instance:Number($("plannerInstance").value),name:$("plannerName").value};
@@ -78,12 +74,11 @@ function applyRemotePlanner(rows){
     }
   }else{
     const translate=items=>(items||[]).map(item=>{
-      if(typeof item.value==="object"&&item.value!==null)throw new Error("このScheduleの値型はフォーム編集対象外です。");
-      return {time:item.time.slice(0,8),value:item.value};
+      return {time:BACnetValueFormats.concreteTime(item.time),value:BACnetValueFormats.scheduleScalar(item.value)};
     });
-    const value=map["schedule-default"];
+    const rawDefault=map["schedule-default"],value=BACnetValueFormats.scheduleScalar(rawDefault);
     if(typeof value!=="number"&&typeof value!=="boolean")throw new Error("Scheduleの値型を確認してください。フォームで安全に変換できません。");
-    definition={...definition,datatype:typeof value==="boolean"?"boolean":$("scheduleDatatype").value,default:value,
+    definition={...definition,datatype:typeof rawDefault==="string"?"binary":typeof value==="boolean"?"boolean":$("scheduleDatatype").value,default:value,
       start:concreteDate(map["effective-period"]["start-date"]),end:concreteDate(map["effective-period"]["end-date"]),
       priority:map["priority-for-writing"],weekly:map["weekly-schedule"].map(day=>translate(day["day-schedule"])),
       targets:(map["list-of-object-property-references"]||[]).map(ref=>{
@@ -135,7 +130,7 @@ async function alarmRead(next=false){
       const button=node("button",{"data-alarm":item["object-identifier"],"data-transition":index},ack?"確認済":"確認する");
       button.disabled=ack||!state.status.write_armed||state.identity.role==="viewer";
       rows.push(node("tr",{},node("td",{},item["object-identifier"]),node("td",{},node("span",{class:"badge "+(current==="normal"?"ok":"warning")},current)),
-        node("td",{},select),node("td",{},JSON.stringify(times[index])),node("td",{},button)));
+        node("td",{},select),node("td",{},BACnetValueFormats.timestampText(times[index])),node("td",{},button)));
     });
   }
   $("alarmRows").replaceChildren(...rows);$("alarmCount").textContent=response.items.length+"オブジェクト";$("alarmEmpty").hidden=response.items.length>0;
@@ -164,7 +159,7 @@ async function readHistory(){
   const result=await api("/api/trend/read","POST",request);operations.history=result;
   $("historyRows").replaceChildren(...result.records.map((record,index)=>node("tr",{},
     node("td",{},result.first_sequence_number===null?request.first+index:result.first_sequence_number+index),
-    node("td",{},JSON.stringify(record.timestamp)),node("td",{},JSON.stringify(record["log-datum"])),node("td",{},textValue(record["status-flags"])))));
+    node("td",{},BACnetValueFormats.timestampText(record.timestamp)),node("td",{},JSON.stringify(record["log-datum"])),node("td",{},textValue(record["status-flags"])))));
   $("historySummary").textContent=result.count+"件 / "+(result.more_items?"続きあり":"末尾");$("historyEmpty").hidden=result.count>0;
   $("historyNext").disabled=!result.more_items||mode==="time";
 }
