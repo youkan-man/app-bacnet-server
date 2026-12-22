@@ -11,6 +11,7 @@ function networkKind(){
   toggleFields("networkPeersField",kind==="ipv4"&&mode==="bbmd");
   toggleFields("networkCIDRsField",ip&&$("networkRestrict").checked);
   $("networkRestrict").disabled=!ip;
+  $("peerAddressLabel").textContent=kind==="mstp"?"接続先MAC（0–254）":kind==="sc"?"接続先VMAC":kind==="ipv6"?"接続先 IPv6 / DNS名":"接続先 IPv4 / DNS名";
   $("bindLabel").textContent=kind==="sc"?"自局VMAC":kind==="mstp"?"自局MAC（0–127）":kind==="ipv6"?"接続元 [IPv6]:ポート":"接続元 IPv4/プレフィックス:ポート";
   const previous=$("networkInterface").value;
   $("networkInterface").replaceChildren(node("option",{value:"manual"},"アドレスを指定"),

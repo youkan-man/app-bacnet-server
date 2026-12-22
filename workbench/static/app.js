@@ -259,7 +259,6 @@ function closeInspector() {
   const button=[...document.querySelectorAll("[data-inspect]")].find((b)=>b.dataset.inspect===previous);
   if (button) button.focus({preventScroll:true});
 }
-$("inspectorClose").addEventListener("click",closeInspector);
 $("objectRows").addEventListener("click",(event)=>{
   const button=event.target.closest("[data-inspect]");
   if (button) openInspector(state.objects.find((r)=>r.identifier===button.dataset.inspect),button);

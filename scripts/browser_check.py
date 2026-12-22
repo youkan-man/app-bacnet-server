@@ -1,4 +1,4 @@
-from browser_helpers import go
+from browser_helpers import toggle_theme,go
 """Real browser + real UDP peers. Captures screenshots for visual review."""
 import json
 import os
@@ -86,7 +86,7 @@ def main():
                 assert reading.value.status == 200
                 expect(page.locator("#readResult")).to_have_text(re.compile(r"^21(?:\.0)?$"))
                 snapshot(page, "server-inspector-desktop")
-                page.locator("#inspectorClose").click()
+                page.locator("#pageBack").click()
                 go(page,"profile")
                 draft = page.locator("#profileEditor").input_value()
                 page.locator("#profileEditor").fill(draft + "\n")
@@ -139,7 +139,7 @@ def main():
                 client.locator('[data-inspect="analog-output,1"]').click()
                 client.set_viewport_size({"width":390,"height":844})
                 snapshot(client, "client-inspector-mobile")
-                client.locator("#themeToggle").click()
+                toggle_theme(client)
                 snapshot(client, "client-inspector-mobile-light")
                 # Long names remain text, and unsupported properties remain errors.
                 client.locator("#propertyId").fill("property-that-does-not-exist")

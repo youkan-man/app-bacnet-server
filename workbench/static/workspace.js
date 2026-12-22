@@ -22,7 +22,7 @@ function navigateWorkspace(view,push=true,path=null){
   for(const link of document.querySelectorAll("#navigation [data-view]")){
     if(link.dataset.view===parent)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
   }
-  $("pageBack").hidden=!pageRoutes[view];$("pageBack").href="#"+parent;$("pageBack").textContent=parent==="objects"?"← オブジェクト一覧":parent==="hosting"?"← 公開デバイス一覧":"← "+(titles[parent]||parent);
+  $("pageBack").parentElement.hidden=!pageRoutes[view];$("pageBack").hidden=!pageRoutes[view];$("pageBack").href="#"+parent;$("pageBack").textContent=parent==="objects"?"← オブジェクト一覧":parent==="hosting"?"← 公開デバイス一覧":"← "+(titles[parent]||parent);
   const hash=path||view;routeState.hash=hash;
   if(push&&location.hash!=="#"+hash)history.pushState({view},"","#"+hash);
   document.body.classList.remove("menu-open");$("menuToggle").setAttribute("aria-expanded","false");
@@ -75,3 +75,15 @@ $("eventRows").addEventListener("click",event=>{
  const entry=state.events.find(e=>String(e.id)===button.dataset.eventId);if(!entry)return;
  $("eventDetail").textContent=JSON.stringify(entry,null,2);showView("event-detail",true,"events/"+entry.id);
 });
+
+// Present each compact table row as a complete, readable record on narrow screens.
+// Values and actions remain present; no expanders or clipped fixed-width cells.
+for(const table of document.querySelectorAll("table.records")){
+  const body=table.tBodies[0],labels=Array.from(table.tHead.rows[0].cells,cell=>cell.textContent);
+  const labelRows=()=>{for(const row of body.rows){Array.from(row.cells).forEach((cell,i)=>{
+    cell.dataset.label=labels[i]||"";
+    cell.classList.toggle("record-name",i+1===Number(table.dataset.nameColumn));
+    cell.classList.toggle("record-wide",(table.dataset.wideColumns||"").split(",").includes(String(i+1)));
+  });}};
+  new MutationObserver(labelRows).observe(body,{childList:true});labelRows();
+}

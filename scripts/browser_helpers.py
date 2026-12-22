@@ -39,3 +39,10 @@ async def select_target_async(page,address,instance=None,transport="ipv4",name="
     assert response.status==200,await response.text()
     await aexpect(page.locator('#contextEndpoint')).to_contain_text(address)
     await go_async(page,'devices')
+
+
+def toggle_theme(page):
+    opened=not page.locator('#themeToggle').is_visible()
+    if opened:page.locator('#menuToggle').click()
+    page.locator('#themeToggle').click()
+    if opened:page.locator('#menuToggle').click()

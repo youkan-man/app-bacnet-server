@@ -110,7 +110,7 @@ def main():
                 client.locator('#themeToggle').click();shot(client,'client-single-target-mobile-dark')
                 row.get_by_role('button',name='削除',exact=True).click();expect(server.locator('#hostRows')).not_to_contain_text('本館 AHU-01')
                 expect(server.locator('#activeHost')).to_have_value('default')
-                expect(server.locator('#contextName')).to_have_text('Workbench Server')
+                expect(server.locator('#activeHost option:checked')).to_contain_text('Workbench Server')
                 assert json.loads(server.locator('#profileEditor').input_value())['device']['instance']==100001
                 assert not dialogs,dialogs
                 assert not errors,errors

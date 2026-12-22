@@ -10,7 +10,7 @@ import time
 import urllib.request
 from datetime import date
 from playwright.sync_api import sync_playwright, expect
-from browser_helpers import go,select_target
+from browser_helpers import toggle_theme,go,select_target
 from workbench.models import default_profile, Profile
 
 OUT=Path('artifacts');OUT.mkdir(exist_ok=True)
@@ -113,7 +113,7 @@ def main():
                     page.reload();page.wait_for_selector('body[data-ready="true"]');expect(page.locator('#view-object-detail')).to_be_visible()
                     page.locator('#pageBack').click();expect(page.locator('#view-objects')).to_be_visible()
                     # Theme, small-screen menu, and enlarged text are actual operations.
-                    page.set_viewport_size({'width':390,'height':844});page.locator('#themeToggle').click()
+                    page.set_viewport_size({'width':390,'height':844});toggle_theme(page)
                     capture('objects-mobile-dark');go(page,'events');capture('events-mobile-dark')
                     page.locator('#menuToggle').click();expect(page.locator('#main')).not_to_be_visible()
                     page.screenshot(path=str(OUT/f'review-{role}-menu-mobile.png'),full_page=True)
