@@ -20,7 +20,6 @@ from bacpypes3.json import json_to_sequence
 from bacpypes3.pdu import Address, LocalBroadcast
 from bacpypes3.primitivedata import Null, ObjectIdentifier, Unsigned
 
-from .auth import principal
 from .event_services import EventServices
 from .object_services import ObjectServices
 from .managed_objects import build_managed
@@ -63,7 +62,8 @@ class Runtime:
         self.phase = "stopped"
         self.last_error: str | None = None
         self.started = 0.0
-        self._arms: dict[str, float] = {}
+        # One shared accident-prevention state; no identity or account scope.
+        self.armed_until = 0.0
         self._lifecycle = asyncio.Lock()
         self._requests = asyncio.Semaphore(4)
         self.subscriptions: OrderedDict[str, dict] = OrderedDict()
@@ -71,22 +71,6 @@ class Runtime:
         self.devices: OrderedDict[str, dict] = OrderedDict()
         self.stats = {"requests": 0, "failures": 0, "notifications": 0}
         self._process_identifier = 1
-
-    @property
-    def armed_until(self) -> float:
-        return self._arms.get(principal.get().scope, 0.0)
-
-    @armed_until.setter
-    def armed_until(self, value: float) -> None:
-        now = time.monotonic()
-        self._arms = {k:v for k,v in self._arms.items() if v > now}
-        key = principal.get().scope
-        if value > now:
-            if len(self._arms) >= 256 and key not in self._arms:
-                raise WorkbenchError("arm_limit", "Too many armed sessions", 429)
-            self._arms[key] = value
-        else:
-            self._arms.pop(key, None)
 
     @property
     def write_armed(self) -> bool:
@@ -216,7 +200,7 @@ class Runtime:
                 app.device_object.vendorIdentifier = profile.device.vendor_id
                 app.device_object.description = profile.device.description
                 app.device_object.modelName = "BACnet Workbench"
-                app.device_object.applicationSoftwareVersion = "0.2.0"
+                app.device_object.applicationSoftwareVersion = "0.2.1"
                 for point in points:
                     app.add_object(point)
                 async with asyncio.timeout(profile.network.timeout_seconds):
@@ -263,7 +247,7 @@ class Runtime:
     async def stop(self) -> dict:
         async with self._lifecycle:
             self.phase = "stopping"
-            self._arms.clear()
+            self.armed_until = 0.0
             tasks = list(self._tasks.values())
             for task in tasks:
                 task.cancel()
@@ -303,9 +287,6 @@ class Runtime:
         return self.status()
 
     def require_write(self) -> None:
-        actor=principal.get()
-        if actor.expires_at and actor.expires_at<=time.time():
-            raise WorkbenchError("session_expired","Sign in again before writing",401)
         if not self.write_armed:
             raise WorkbenchError("writes_locked", "Explicitly enable writes before this operation", 403)
 

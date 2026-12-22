@@ -1,49 +1,49 @@
-# Security boundary — 0.2
+# Deployment boundary — 0.2.1
 
-Loopback deployments may run in explicit local-admin mode. A non-loopback HTTP bind
-fails closed unless an operator account file and Secure Cookie mode are configured.
-Use HTTPS termination, explicit WORKBENCH_ALLOWED_HOSTS / WORKBENCH_ALLOWED_ORIGINS,
-firewall rules and protected credential mounts. uvicorn does not trust forwarded
-headers. At an HTTPS reverse proxy, explicitly allow the public HTTPS origin.
+The application has no login, account database, session cookies or role-based access
+control. All API clients and browsers have the same operations. No local-admin
+identity or hidden all-users-admin fallback is created. Reaching the HTTP console
+allows configuration changes, certificate management and snapshot restoration.
 
-Accounts use salted scrypt hashes (N=16384,r=8,p=1), supplied through an operator-owned
-file. No default password exists. Passwords are entered with getpass, not CLI arguments.
-Login has per-peer/global bounds and bounded concurrent password work. Sessions are
-random identifiers stored hashed in memory, absolute-lifetime bounded, HttpOnly and
-SameSite=Strict. Restart or logout revokes them. Account changes require a restart.
-Viewer/operator/admin authorization applies server-side, including direct HTTP calls.
-Write-arm authorization is scoped to the current session and expires independently.
+Default HTTP and BACnet bindings remain loopback. An explicit non-loopback HTTP
+bind is allowed without an account file or Secure Cookie configuration. Use only a
+trusted isolated LAN, explicit WORKBENCH_ALLOWED_HOSTS / WORKBENCH_ALLOWED_ORIGINS,
+firewall rules and protected credential mounts. Do not expose this engineering
+console directly to the Internet. uvicorn does not trust forwarded headers; when
+using HTTPS termination, explicitly allow the public HTTPS origin.
 
-Host/Origin/custom-header/JSON/body-size/CSP controls remain defense in depth, not
-replacements for login. Static assets and /health contain no device configuration;
-other data APIs require a session when authentication is enabled. Existing local
-mode remains intentionally available only for trusted loopback operation.
+Host/Origin/custom-header/JSON/body-size/CSP checks are retained for browser-origin
+and input safety. They do not authenticate a user or grant different roles. Invalid
+cross-origin requests can still return HTTP 403; malformed or unsafe operations
+remain rejected. The custom request header is a constant, not a credential.
 
-Outbound API BACnet targets are explicit literal addresses/VMACs with CIDR controls
-where IP endpoints exist. BBMD and SC hub destinations are validated too. The policy
-is not an OS firewall; protect inbound BACnet and automatic responses separately.
-Standard BACnet/IP, including IPv6, is not encrypted. Only the integrated SC path
-uses mutual TLS. No automatic insecure fallback or secret export is implemented.
+Write arming is one shared, time-limited accident-prevention state for the runtime.
+Any caller may arm or disarm it; all callers see the same status. It resets on stop
+and restart. Each mutation still needs its explicit operation confirmation and the
+remote BACnet object's own rules still apply. There is no per-session owner.
 
-Network mutations default to denied. Per-operation write confirmation does not
-replace remote access controls or physical-process safety. Confirmed write timeouts
-can have unknown remote outcomes; do not automatically replay them. WPM may partially
-apply before a remote error. Subscriptions use real lease renewal and wire cancellation;
-an interrupted cancellation is not reported as a confirmed remote cancellation.
+Outbound BACnet targets use explicit literal addresses/VMACs and configured CIDRs.
+Broadcast is opt-in. BBMD and SC hub destinations are validated. These safeguards
+are not an OS firewall: protect inbound BACnet and automatic responses separately.
+Standard BACnet/IP, including IPv6, is not encrypted. BACnet/SC still uses mutual
+TLS certificates because that is part of the wire protocol, not a console login.
+No automatic plaintext fallback or private-key export is introduced.
 
-Vendor/operational definitions are validated data, not executable Python/JavaScript.
-Object counts, arrays, requests, file sizes, trend records, sessions and operations
-are bounded. Runtime Create/Delete protects configured objects from accidental
-network deletion. Import data is not allowed to choose arbitrary filesystem paths.
+Network mutations default to denied until enabled in the device profile. A timed-out
+write may already have applied; do not automatically replay it. WPM may partially
+apply before a remote error. COV lease renewal and wire cancellation remain real
+protocol operations. Configuration schemas, bounded resource sizes and protection
+against accidental deletion of configured objects remain unchanged.
 
 SQLite has single-process state ownership and transactional configuration/audit.
-HMAC-linked events detect database-only alteration when the separate audit key is
-protected. This is not immunity from a host administrator, theft of both DB and key,
-or rollback of a matched pair. Export signed checkpoints to independent storage.
-History retention is bounded; no indefinite audit-retention guarantee is made.
+New audit entries contain operations and outcomes without a synthetic user/role.
+Existing signed history is left intact, including any historical actor fields;
+rewriting it would invalidate the chain. HMAC verification assumes its separate key
+is protected. Independent checkpoints are needed to detect rollback of a matched
+DB/key pair. History retention is bounded.
 
-Snapshots exclude accounts, session data, private certificate keys and audit keys.
-Protect their operational names/values nonetheless. Credential backups, key access,
-external checkpoint retention, CA/CRL operations and incident response are operator
-responsibilities. Never connect development code to safety-critical equipment without
-an isolated test network, review and appropriate physical safeguards.
+Snapshots contain operational state, not private certificate keys or audit keys.
+Old account files, if present in an existing state volume, are neither opened nor
+executed; the application does not need them. Volume data is not deleted as part of
+the code upgrade. Credential backup, CA/CRL lifecycle, external audit checkpoints and
+physical-process safeguards remain deployment responsibilities.

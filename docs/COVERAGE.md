@@ -1,4 +1,4 @@
-# BACnet coverage and acceptance evidence — 0.2
+# BACnet coverage and acceptance evidence — 0.2.1
 
 The intended baseline remains ANSI/ASHRAE 135-2024. This is **not** a full-standard,
 all-BIBB or BTL-certified implementation. Service schema availability, an incoming
@@ -22,9 +22,9 @@ separate properties. /api/catalog reports installed codecs and real handlers.
 |Create/DeleteObject|Bounded AV/BV/MSV creation; delete runtime-created objects only|Real service round trip and protected Device rejection|
 |Add/RemoveListElement|List-valued properties, bounded replacement|Calendar date-list add/remove over UDP|
 |Vendor extensions|Declarative proprietary object/property IDs and primitive types|Discovery-learned vendor ID and typed read/write|
-|Authentication/RBAC|Viewer/operator/admin; bounded server-side sessions; scrypt hashes|Unauthorized/expired/disabled/rate-limit/role/session-arm tests|
+|Console access|No login or user permissions; all callers have the same operations|Account-free API access, removed endpoints/assets, two-browser shared write state|
 |Audit and snapshots|HMAC chain/checkpoint; transactional Workbench snapshot restore|DB modification/tail/checkpoint detection, retention, restart, invalid restore rollback|
-|GUI and Docker|Japanese desktop/mobile; login and dedicated operator pages|Browser flows/screenshots and non-root/read-only container checks|
+|GUI and Docker|Japanese desktop/mobile; direct access and dedicated operator pages|Browser flows/screenshots and non-root/read-only container checks|
 
 ## Deliberate limits
 
@@ -49,7 +49,7 @@ separate properties. /api/catalog reports installed codecs and real handlers.
 - The generic service console can encode installed requests; a codec is **not**
   proof of incoming service implementation or complete interoperability.
 - Workbench snapshots do not implement standard BACnet Device Backup/Restore,
-  capture all volatile values/priority arrays, or export authentication/private keys.
+  capture all volatile values/priority arrays, or export private certificate or audit keys.
 - Audit-chain protection assumes the key is protected separately from database
   modification. Independently retained checkpoints are required for rollback detection.
 

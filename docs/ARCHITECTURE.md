@@ -39,10 +39,9 @@ BACnet devices. One pinned core avoids divergent codecs and security rules.
 Default HTTP and BACnet bindings are loopback. Outbound destinations must match
 explicit configured IPv4/IPv6 CIDRs. Broadcast is opt-in. HTTP has Host/Origin checks,
 JSON-only mutation requests, a CSRF-resistant custom header, body limits and a
-same-origin CSP. These browser controls complement the account/session and
-viewer/operator/admin authorization layer; they are not authentication themselves.
-Use configured accounts and a TLS reverse proxy for remote access; never expose
-an unauthenticated engineering console or BACnet/UDP directly to the Internet.
+same-origin CSP. The console has no login, account/session or role-based access
+control. All callers can use the same operations; deployment must restrict network
+reachability. Do not expose the console or BACnet/UDP directly to the Internet.
 
 ## Verification
 
@@ -62,10 +61,10 @@ the workflow's formal completion gate is not asserted.
 
 ## 0.2 ownership additions
 
-Auth owns account validation, session lifetime and role policy; request identity is
-passed by ContextVar, including to audit writes. Write arming is scoped to that
-identity rather than shared globally. AuditChain owns key/checkpoint semantics and
-is updated inside the Store transaction; snapshots never replace the audit chain.
+The runtime owns one shared expiring write-confirmation state. No principal,
+account, permission policy, session or identity middleware exists. New audit entries
+do not claim a user identity. AuditChain owns key/checkpoint semantics and is updated
+inside the Store transaction; snapshots never replace the existing audit chain.
 
 Operational models own typed schedules/calendars/files/trends/alarms. Managed object
 adapters provide persistence and bind upstream behavioral interpreters. Operations

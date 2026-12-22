@@ -41,7 +41,6 @@ async function api(path, method="GET", body, responseType="json") {
     const response = await fetch(path, options);
     const raw = await response.text();
     const data = response.ok && responseType === "text" ? raw : JSON.parse(raw);
-    if (response.status===401 && path!=="/api/auth/login") requireLogin();
     if (!response.ok) throw new Error(apiMessage(data));
     return data;
   } catch (error) {
@@ -70,7 +69,6 @@ async function perform(button, label, action) {
 function controls() {
   if (!state.status) return;
   const running = state.status.phase === "running";
-  const canOperate=state.identity && state.identity.role!=="viewer";
   const names = {running:"通信中",stopped:"停止中",starting:"起動中",stopping:"停止中",error:"起動エラー"};
   $("phase").textContent = names[state.status.phase] || state.status.phase;
   $("phase").className = "badge " + (running ? "ok" : state.status.phase === "error" ? "error" : "");
@@ -87,13 +85,9 @@ function controls() {
   $("armToggle").classList.toggle("danger", state.status.write_armed);
   $("armToggle").disabled = !running || !!$("armToggle").dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-runtime]")) button.disabled = !running || !!button.dataset.busy;
-  for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !canOperate || !running || !state.status.write_armed || !!button.dataset.busy;
-  $("runtimeToggle").disabled ||= !canOperate;
-  $("armToggle").disabled ||= !canOperate;
-  for (const control of document.querySelectorAll("[data-role=admin]")) control.hidden=state.identity?.role!=="admin";
-  for (const id of ["profileEditor","profileFile","profileValidate","profileSave","vendorForm"]) $(id).inert=state.identity?.role!=="admin";
+  for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !running || !state.status.write_armed || !!button.dataset.busy;
   $("plannerSave").disabled=running;
-  $("profileSave").disabled = state.identity?.role!=="admin" || running || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
+  $("profileSave").disabled = running || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
 }
 async function refreshStatus() {
   state.status = await api("/api/status");
@@ -515,19 +509,7 @@ function connectEvents(after) {
     }catch(error){notice("通知データの処理に失敗しました: "+error.message,true);}
   };
 }
-function requireLogin() {
-  state.initialized=false;
-  if(state.source)state.source.close();
-  document.body.removeAttribute("data-ready");
-  $("workspace").hidden=true;$("loginScreen").hidden=false;
-  $("loginPassword").value="";
-}
 async function initialize() {
-  state.identity=await api("/api/auth/me");
-  if(!state.identity.authenticated){requireLogin();return;}
-  $("workspace").hidden=false;$("loginScreen").hidden=true;
-  $("identityLabel").textContent=state.identity.user+" / "+state.identity.role;
-  $("logoutButton").hidden=!state.identity.enabled;
   const [status,profileData,catalogData,eventData]=await Promise.all([api("/api/status"),api("/api/profile"),api("/api/catalog"),api("/api/events")]);
   state.status=status;state.profile=profileData.profile;state.revision=profileData.revision;state.catalog=catalogData;state.events=eventData.items;
   profileText(state.profile);$("profileRevision").textContent="Revision "+state.revision;
@@ -544,18 +526,7 @@ async function initialize() {
   state.initialized=true;document.body.dataset.ready="true";
   document.dispatchEvent(new CustomEvent("workbench-ready"));
 }
-$("loginForm").addEventListener("submit",async(event)=>{
-  event.preventDefault();$("loginButton").disabled=true;$("loginError").textContent="";
-  try{await api("/api/auth/login","POST",{username:$("loginUser").value,password:$("loginPassword").value});
-    $("loginPassword").value="";await initialize();}
-  catch(error){$("loginError").textContent=error.message;}
-  finally{$("loginButton").disabled=false;}
-});
-$("logoutButton").addEventListener("click",async()=>{
-  if(state.profileDirty && !await confirmOperation("ログアウト","未保存の編集内容は破棄されます。","ログアウト"))return;
-  try{await api("/api/auth/logout","POST",{});state.profileDirty=false;requireLogin();}catch(error){notice(error.message,true);}
-});
-initialize().catch((error)=>{notice("接続できません: "+error.message,true);$("loginError").textContent=error.message;});
+initialize().catch((error)=>notice("接続できません: "+error.message,true));
 let refreshing=false;
 setInterval(async()=>{
   if(!state.initialized||refreshing||document.hidden)return;

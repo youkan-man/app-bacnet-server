@@ -1,5 +1,0 @@
-services:
-  server:
-    environment:
-      WORKBENCH_USERS_FILE: /var/lib/bacnet/users.json
-      WORKBENCH_SESSION_SECONDS: "3600"

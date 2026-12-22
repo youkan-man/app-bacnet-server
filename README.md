@@ -1,4 +1,4 @@
-# BACnet Workbench Server 0.2
+# BACnet Workbench Server 0.2.1
 
 DockerでホストするBACnetサーバーと日本語の操作GUIです。独立したクライアント版と実BACnet通信で接続します。
 
@@ -22,7 +22,6 @@ GUIは `http://127.0.0.1:8080`、初期Device IDは100001、BACnet/UDPは `127.0
 
 |分野|内容|
 |---|---|
-|認証・権限|ログイン／ログアウト、viewer・operator・admin、セッション別書込解除、ログイン試行制限|
 |通信|BACnet/SCノード、TLS 1.3相互認証、プライマリ／フェイルオーバーハブ、IPv6 normalノードとVMAC解決|
 |アラーム|実際のOut-of-Rangeイベント、GetEventInformation／GetAlarmSummary、時刻を照合したAcknowledgeAlarm、通知受信|
 |スケジュール|週間・日付例外・既定値・出力先のフォーム、実Schedule動作、Calendar、遠隔読書き|
@@ -32,25 +31,17 @@ GUIは `http://127.0.0.1:8080`、初期Device IDは100001、BACnet/UDPは `127.0
 
 設定例は [operational-server.json](examples/operational-server.json)、[IPv6](examples/ipv6-server.json)、[SC](examples/sc-server.json)、[Vendor拡張](examples/vendor-server.json) にあります。初回は読み取り専用マウント＋ `WORKBENCH_PROFILE` で初期化できます。既存volumeの設定はGUIのプロファイルでインポート・保存してください。
 
-## ログインを有効化
+## 操作画面へのアクセス
 
-パスワードをコマンド引数やGitへ書かず、対話入力でアカウントファイルを作成します。初回アカウントはadminにしてください。
+ログイン、アカウント、ユーザーロール、権限制御はありません。GUIを開くと操作画面が直接表示され、すべてのAPIを同じ条件で使用できます。初期アカウントの作成や認証用Composeは不要です。
 
-```bash
-docker compose build
-docker compose run --rm -it --entrypoint bacnet-account \
-  server /var/lib/bacnet/users.json admin --role admin
-# 必要に応じて同じコマンドで reader --role viewer 等を追加します。
-docker compose -f compose.yaml -f compose.auth.yaml up -d
-```
+既定のloopback公開を維持してください。LANへ公開する場合は `WORKBENCH_HOST` と許可Host/Originを明示し、信頼できる閉域ネットワーク・ファイアウォールで到達範囲を限定してください。接続できる利用者は構成変更・証明書管理・バックアップ復元を含む全操作を実行できます。[SECURITY.md](docs/SECURITY.md) を参照してください。
 
-アカウントファイルは専用state volumeにUID10001・モード0600で保存します。外部ファイルをマウントする構成では、このUIDに必要な読み取り権限だけを与えてください。パスワードはscryptハッシュで保存します。変更・無効化を読み込むには再起動が必要で、その際に既存セッションは失効します。
-
-viewerは参照、operatorは通信操作・書込み、adminは構成・証明書・バックアップを扱います。認証なしモードはloopbackでのみ起動できます。別ホストから利用する場合は認証を有効化し、HTTPSリバースプロキシ、Secure Cookie、許可Host/Origin、ファイアウォールを設定してください。[SECURITY.md](docs/SECURITY.md) を参照してください。
+旧版の認証用Compose・アカウント作成CLIは削除されています。更新時は通常の `compose.yaml` のみで再構築してください。state volumeは削除不要です。旧アカウントファイルは読み込まず、既存の構成・File・TrendLog・監査履歴は変更しません。
 
 ## 書込み
 
-サーバーへ変更要求を送る場合は、通信停止中に `device.accept_network_writes: true` を設定して保存・再開します。GUIの送信操作にはさらに「書込ロック解除」と対象確認が必要です。解除はログインセッションごと、既定600秒です。
+サーバーへ変更要求を送る場合は、通信停止中に `device.accept_network_writes: true` を設定して保存・再開します。GUIの送信操作にはさらに「書込ロック解除」と対象確認が必要です。解除はアプリ全体で共有する誤操作防止状態で、既定600秒です。停止時に解除状態をリセットします。
 
 優先値解除にはBACnet Nullを使用します。優先順位6は予約用途なので通常フォームでは使用しません。書込みタイムアウトの適用結果は不明です。読取りで確認し、自動再送しないでください。WPMは相手機器の実装によって途中まで適用される場合があります。
 
@@ -80,9 +71,9 @@ CreateObjectはAnalog Value／Binary Value／Multi-state Valueを、DeleteObject
 
 SQLiteを1プロセスが所有し、構成保存はrevision照合で競合を拒否します。File内容とTrendLogの記録・カウンターは再起動を越えて保持します。保持容量は設定上限で制限されます。
 
-監査イベントは操作ユーザーを含めHMACチェーンで記録します。別の鍵を知らずにDBだけを書き換えた場合の検出に対応しますが、DBと鍵を支配する管理者や一致したバックアップへの巻戻しは、独立保管したチェックポイントなしでは防げません。既存版の履歴は移行時点の基準であり、過去の真正性を遡って証明しません。
+監査イベントは操作・結果をHMACチェーンで記録します。新しい記録にユーザー・ロールは付与しません。旧履歴は改変せず検証を継続します。別の鍵を知らずにDBだけを書き換えた場合の検出に対応しますが、DBと鍵を支配する管理者や一致したバックアップへの巻戻しは、独立保管したチェックポイントなしでは防げません。既存版の履歴は移行時点の基準であり、過去の真正性を遡って証明しません。
 
-「証明書・保全」のスナップショットは構成・永続File・TrendLogを含み、アカウント、セッション、証明書秘密鍵、監査鍵を含みません。復元は停止中・管理者限定・revision照合付きで一括適用し、監査履歴は巻き戻しません。これはBACnet標準のDevice Backup/Restore状態機械そのものではありません。
+「証明書・保全」のスナップショットは構成・永続File・TrendLogを含み、証明書秘密鍵と監査鍵を含みません。復元は停止中・明示確認・revision照合付きで一括適用し、監査履歴は巻き戻しません。これはBACnet標準のDevice Backup/Restore状態機械そのものではありません。
 
 ## 開発と検証
 
@@ -98,6 +89,6 @@ python scripts/browser_check.py
 python scripts/browser_operations.py
 ```
 
-CIは実UDP・IPv6・TLS/WebSocket、認証・権限、永続化・整合性、ブラウザー操作・画像、Docker起動を検証します。実機・物理MS/TP・BTL適合試験の代替にはなりません。本番への自動デプロイ、mainへの自動マージは行いません。
+CIは実UDP・IPv6・TLS/WebSocket、認証なしの全操作・Cookie非依存、永続化・整合性、ブラウザー操作・画像、Docker起動を検証します。実機・物理MS/TP・BTL適合試験の代替にはなりません。本番への自動デプロイ、mainへの自動マージは行いません。
 
 [対応表](docs/COVERAGE.md) / [残件](docs/ROADMAP.md) / [設計](docs/ARCHITECTURE.md) / [試験](docs/TESTING.md)

@@ -1,7 +1,7 @@
 """Transactional Workbench snapshots, not the BACnet device Backup/Restore protocol.
 
 Includes persisted configuration, file contents and encoded trend records. Excludes
-accounts, session cookies, private keys and audit signing keys. Audit history is
+private certificate keys and audit signing keys. Audit history is
 retained locally and is never rolled back by a restore.
 """
 import hashlib

@@ -14,7 +14,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
 from . import __version__
-from .auth import Auth, Authentication, install_auth_routes
 from .operations import Operations
 from .snapshots import Restore, export_snapshot, restore_snapshot
 from .secure_connect import CertificateInstall
@@ -75,7 +74,6 @@ def initial_profile(settings: Settings) -> Profile:
 def create_app(settings: Settings | None = None, store: Store | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     owns_store = store is None
-    auth = Auth(settings)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -97,8 +95,6 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
 
     app = FastAPI(title="BACnet Workbench", version=__version__, lifespan=lifespan,
                   docs_url=None, redoc_url=None)
-    app.add_middleware(Authentication, auth=auth)
-    install_auth_routes(app, auth)
     app.add_middleware(BrowserBoundary, allowed_hosts=settings.allowed_hosts,
                        allowed_origins=settings.allowed_origins)
 
@@ -306,8 +302,6 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
             cursor = after
             try:
                 while not await request.is_disconnected():
-                    if auth.enabled and auth.actor(request.headers.get("cookie")) is None:
-                        break
                     items = request.app.state.store.events(cursor, 200)
                     for event in items:
                         cursor = event["id"]

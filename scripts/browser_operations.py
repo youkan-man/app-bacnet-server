@@ -1,8 +1,7 @@
-"""Authenticated browser workflows against a live BACnet server (no API mocks)."""
+"""Account-free browser workflows against a live BACnet server (no API mocks)."""
 import json
 import os
 from pathlib import Path
-import secrets
 import socket
 import subprocess
 import sys
@@ -11,7 +10,6 @@ import time
 import urllib.request
 from datetime import date
 from playwright.sync_api import sync_playwright,expect
-from workbench.auth import password_hash
 from workbench.models import default_profile,Profile
 
 ARTIFACTS=Path('artifacts');ARTIFACTS.mkdir(exist_ok=True)
@@ -32,12 +30,6 @@ def confirm(page):
     page.locator('#confirmCheck').check();page.locator('#confirmAccept').click()
 
 
-def login(page,username,password):
-    expect(page.locator('#loginForm')).to_be_visible()
-    page.locator('#loginUser').fill(username);page.locator('#loginPassword').fill(password)
-    page.locator('#loginButton').click();page.wait_for_selector('body[data-ready="true"]')
-
-
 def main():
     with tempfile.TemporaryDirectory(prefix='bacnet-ops-browser-') as temporary:
         root=Path(temporary);http,udp=port(),port(socket.SOCK_DGRAM)
@@ -50,10 +42,7 @@ def main():
             trends=[{'instance':1,'name':'室温履歴','source_object':'analog-input,1','buffer_size':100}],
             alarms=[{'instance':10,'name':'高温アラーム','initial_value':35.}])
         (root/'profile.json').write_text(Profile.model_validate(profile).model_dump_json())
-        password=secrets.token_urlsafe(24)
-        (root/'users.json').write_text(json.dumps({'version':1,'users':[
-            {'username':name,'role':role,'password_hash':password_hash(password)} for name,role in [('admin','admin'),('reader','viewer')]]}))
-        env={**os.environ,'WORKBENCH_HOST':'127.0.0.1','WORKBENCH_PORT':str(http),'WORKBENCH_USERS_FILE':str(root/'users.json'),
+        env={**os.environ,'WORKBENCH_HOST':'127.0.0.1','WORKBENCH_PORT':str(http),
              'WORKBENCH_PROFILE':str(root/'profile.json'),'WORKBENCH_STATE_DIR':str(root/'state'),'BACNET_AUTOSTART':'true','BACNET_ROLE':'server'}
         url=f'http://127.0.0.1:{http}'
         with open(ARTIFACTS/'operations-browser.log','w') as output:
@@ -67,8 +56,13 @@ def main():
                     browser=pw.chromium.launch(executable_path=os.getenv('BROWSER_EXECUTABLE_PATH') or None)
                     context=browser.new_context(viewport={'width':1440,'height':1000},locale='ja-JP',accept_downloads=True)
                     page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                    page.goto(url);expect(page.locator('#loginForm')).to_be_visible();shot(page,'auth-login-desktop');login(page,'admin',password)
-                    expect(page.locator('#identityLabel')).to_contain_text('admin / admin')
+                    requests=[]
+                    page.on('request',lambda request:requests.append(request.url))
+                    page.goto(url);page.wait_for_selector('body[data-ready="true"]')
+                    expect(page.locator('#loginScreen,#loginForm,#logoutButton,[data-role]')).to_have_count(0)
+                    expect(page.locator('input[type=password]')).to_have_count(0)
+                    assert not context.cookies()
+                    shot(page,'direct-console-desktop')
                     page.locator('#armToggle').click();confirm(page)
                     page.locator('[data-view="alarms"]').click();page.locator('#alarmRead').click()
                     expect(page.locator('#alarmRows')).to_contain_text('high-limit')
@@ -128,19 +122,47 @@ def main():
                     page.locator('#plannerLoad').click()
                     expect(page.locator('#plannerName')).to_have_value('平日運転')
                     page.set_viewport_size({'width':390,'height':844});shot(page,'operations-schedule-mobile')
-                    reader_context=browser.new_context(viewport={'width':390,'height':844},locale='ja-JP')
-                    reader=reader_context.new_page();reader.on('pageerror',lambda e:errors.append(str(e)))
-                    reader.goto(url);login(reader,'reader',password)
-                    expect(reader.locator('#runtimeToggle')).to_be_disabled();expect(reader.locator('#armToggle')).to_be_disabled()
-                    expect(reader.locator('[data-view="security"]')).to_be_hidden()
-                    shot(reader,'auth-viewer-mobile')
-                    reader.locator('#logoutButton').click();expect(reader.locator('#loginScreen')).to_be_visible()
+                    # A new browser with no cookies has identical access, not a viewer role.
+                    second_context=browser.new_context(viewport={'width':390,'height':844},locale='ja-JP')
+                    second=second_context.new_page();second.on('pageerror',lambda e:errors.append(str(e)))
+                    second.on('request',lambda request:requests.append(request.url))
+                    second.goto(url);second.wait_for_selector('body[data-ready="true"]')
+                    expect(second.locator('#loginScreen,#loginForm,#logoutButton,[data-role]')).to_have_count(0)
+                    expect(second.locator('#runtimeToggle')).to_be_enabled()
+                    expect(second.locator('[data-view="security"]')).to_be_visible()
+                    second.locator('[data-view="profile"]').click()
+                    expect(second.locator('#profileSave')).to_be_enabled()
+                    second.locator('#profileValidate').click()
+                    expect(second.locator('#noticeText')).to_contain_text('入力形式は有効')
+                    second.locator('#profileSave').click()
+                    expect(second.locator('#noticeText')).to_contain_text('プロファイルを保存')
+                    second.locator('#runtimeToggle').click()
+                    expect(second.locator('#phase')).to_contain_text('通信中')
+                    expect(second.locator('#armToggle')).to_be_enabled()
+                    second.locator('#armToggle').click();confirm(second)
+                    expect(second.locator('#armToggle')).to_contain_text('書込をロック')
+                    # Both browsers see the same transient write-confirmation state.
+                    page.bring_to_front()
+                    expect(page.locator('#armToggle')).to_contain_text('書込をロック',timeout=10000)
+                    second.bring_to_front()
+                    second.locator('#armToggle').click()
+                    page.bring_to_front()
+                    expect(page.locator('#armToggle')).to_have_text('書込ロック解除',timeout=10000)
+                    second.bring_to_front()
+                    second.locator('[data-view="security"]').click()
+                    second.locator('#auditVerify').click()
+                    expect(second.locator('#integrityResult')).to_contain_text('"valid": true')
+                    expect(second.locator('#certificateCsr')).to_be_visible()
+                    shot(second,'direct-maintenance-mobile')
+                    assert not context.cookies() and not second_context.cookies()
+                    assert not any('/api/auth/' in url for url in requests),requests
+                    second_context.close()
                     assert not errors,errors
                     (ARTIFACTS/'operations-browser-results.json').write_text(json.dumps({'status':'passed','screenshots':9,
-                        'checks':['login/logout','viewer-role','alarm-ack','schedule-read-write','calendar-read','partial-read-blocks-overwrite','file-read-write',
+                        'checks':['direct-console','all-pages-no-account','two-browser-shared-write-state','no-auth-requests-or-cookies','alarm-ack','schedule-read-write','calendar-read','partial-read-blocks-overwrite','file-read-write',
                                   'trend-read-range','snapshot-export-restore','audit-integrity','certificate-status'],
                         'wire':'actual BACnet UDP; no API response mocks'},indent=2))
-                    print('Authenticated operational browser workflows passed.')
+                    print('Account-free operational browser workflows passed.')
                     browser.close()
             finally:
                 process.terminate()

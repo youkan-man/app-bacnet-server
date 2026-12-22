@@ -1,11 +1,16 @@
-# Remaining delivery gates after 0.2
+# Remaining delivery gates after 0.2.1
 
 ## Addressed in this change
-Authentication/roles, session-scoped write arming, SC node/certificate/failover
+Shared time-limited write confirmation, SC node/certificate/failover
 integration, IPv6 normal-node integration, Schedule/Calendar workflows, alarms and
 acknowledgement, persistent File/TrendLog, typed ReadRange/file clients, Workbench
 snapshots, HMAC audit verification, bounded object/list lifecycle services, BBMD/FDR
 and segmentation tests, actual COV renewal/cancellation, and dedicated GUI pages.
+
+## Removed by request
+Login, accounts, sessions, role policy, account CLI and authentication Compose
+overlays have been removed. They are not deferred work and must not be reintroduced
+as an implicit prerequisite for other features.
 
 ## Still open
 1. Native serial MS/TP, IPv6 BBMD/FDR, legacy data links, complete router management,

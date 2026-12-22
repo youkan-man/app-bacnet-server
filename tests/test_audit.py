@@ -4,7 +4,7 @@ from workbench.store import Store
 from workbench.models import default_profile
 
 
-def test_authenticated_chain_restarts_and_detects_changes(tmp_path):
+def test_signed_chain_restarts_and_detects_changes(tmp_path):
     path=tmp_path/"audit.db"
     store=Store(path,default_profile("client"))
     for i in range(5):store.event("test",{"i":i})

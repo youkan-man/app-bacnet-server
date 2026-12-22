@@ -1,5 +1,5 @@
 "use strict";
-// Task-specific pages share transport/auth utilities, never emulate BACnet success.
+// Task-specific pages share transport utilities, never emulate BACnet success.
 const operations = {alarms:[],alarmCursor:null,history:null,file:null,snapshot:null,snapshotGeneration:0,plannerUnsupported:false};
 const lines = (value) => value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
 const weekdays=["月曜日","火曜日","水曜日","木曜日","金曜日","土曜日","日曜日"];
@@ -136,7 +136,7 @@ async function alarmRead(next=false){
       const select=node("select",{"aria-label":"確認するイベント状態","data-alarm-state":"1"},...choices.map(value=>node("option",{value},value)));
       select.value=defaultState;select.disabled=ack;
       const button=node("button",{"data-alarm":item["object-identifier"],"data-transition":index},ack?"確認済":"確認する");
-      button.disabled=ack||!state.status.write_armed||state.identity.role==="viewer";
+      button.disabled=ack||!state.status.write_armed;
       rows.push(node("tr",{},node("td",{},item["object-identifier"]),node("td",{},node("span",{class:"badge "+(current==="normal"?"ok":"warning")},current)),
         node("td",{},select),node("td",{},BACnetValueFormats.timestampText(times[index])),node("td",{},button)));
     });
@@ -245,5 +245,5 @@ $("certificateForm").addEventListener("submit",event=>{
 document.addEventListener("workbench-ready",()=>{
   const address=state.status.role==="server"?state.status.network.address.replace(/\/\d+(?=:|$)/,""):"127.0.0.1:47808";
   for(const id of ["alarmAddress","plannerAddress","historyAddress","fileAddress"])$(id).value=address;
-  $("alarmSource").value=state.identity.user||"Operator";
+  $("alarmSource").value="Workbench";
 });

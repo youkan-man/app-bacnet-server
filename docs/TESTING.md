@@ -30,19 +30,19 @@ does not mean success.
 Not tested by this suite: third-party hardware, serial links, independently
 implemented BACnet/SC peers, routed multi-subnet field deployments, multi-day COV
 soak, power-loss recovery, full protocol conformance, long-term load and
-physical-process safety. Account/session/role behavior is tested in the additional
-suites below; this is not an external security audit.
+physical-process safety. Account-free access and browser-origin/input protections
+are exercised below; this is not an external security audit.
 
 ## 0.2 additional suites
 
-- test_auth: password hashes, rate limits, roles, sessions, session-scoped write arms.
+- test_console_access: direct API access, removed login routes/assets/settings, ignored stale credentials, shared write arming and unchanged audit history.
 - test_audit/test_snapshots: tamper/retention/restart, snapshot validation and atomic rollback.
 - test_operational: actual Schedule/Calendar, alarm acknowledgement, AtomicFile and persistent ReadRange.
 - test_secure_connect: real TLS 1.3/WebSocket hubs, trust failures and primary-to-failover communication.
 - test_ipv6: real IPv6 UDP and explicit BVLL VMAC resolution; no IPv6 socket mocks.
 - test_object_services: real Create/Delete/List operations and protected-object rejection.
 - test_transport_regressions: loopback BBMD/FDR, segmented response, actual COV refresh beyond its original lease.
-- scripts/browser_operations.py: actual authenticated browser operations against live BACnet objects, including snapshot restore.
+- scripts/browser_operations.py: actual account-free browser operations against live BACnet objects, including snapshot restore.
 
 A local container's managed browser denied localhost navigation with ERR_BLOCKED_BY_ADMINISTRATOR.
 That browser policy was not modified or bypassed. Browser evidence is produced by the
@@ -61,3 +61,16 @@ The JavaScript regression checks the opaque request builder. The HTTP regression
 runs that same JavaScript builder against an exported snapshot, then restores it
 through the real endpoint. The browser test additionally compares downloaded bytes
 with the export response and verifies that restoration returns HTTP 200.
+
+## Account-free console regression
+
+Both browser workflows must open the console directly without account setup or
+Cookie/Authorization headers. Two fresh browser contexts can edit configuration and
+open maintenance/certificate pages; neither context receives a session cookie.
+No /api/auth requests are sent. Login/logout APIs and account tools are absent rather
+than switched off. API tests cover previously restricted configuration, snapshot,
+certificate and lifecycle routes, including a non-loopback bind. Old environment
+variables and old cookies cannot reactivate user restrictions.
+
+Host/Origin checks, request validation, destination limits and write confirmations
+are tested separately and intentionally remain enabled.

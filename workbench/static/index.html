@@ -13,15 +13,6 @@
 </head>
 <body>
 <a class="skip" href="#main">操作画面へ</a>
-<section id="loginScreen" class="login-screen" hidden>
-  <form id="loginForm" class="panel login-panel">
-    <h1>BACnet Workbench</h1>
-    <label>ユーザー名<input id="loginUser" autocomplete="username" required maxlength="64"></label>
-    <label>パスワード<input id="loginPassword" type="password" autocomplete="current-password" required maxlength="256"></label>
-    <p id="loginError" class="error-text" role="alert"></p>
-    <button id="loginButton" class="primary">ログイン</button>
-  </form>
-</section>
 <div class="shell" id="workspace">
   <aside class="sidebar" aria-label="メインナビゲーション">
     <div class="brand">
@@ -40,10 +31,9 @@
       <button data-view="services"><span aria-hidden="true">⇄</span>サービス実行</button>
       <button data-view="profile"><span aria-hidden="true">⚙</span>プロファイル</button>
       <button data-view="catalog"><span aria-hidden="true">▤</span>機能カタログ</button>
-      <button data-view="security" data-role="admin"><span aria-hidden="true">◇</span>証明書・保全</button>
+      <button data-view="security"><span aria-hidden="true">◇</span>証明書・保全</button>
       <button data-view="events"><span aria-hidden="true">≡</span>操作・通知履歴</button>
     </nav>
-    <div class="identity"><span id="identityLabel"></span><button id="logoutButton" hidden>ログアウト</button></div>
     <button id="themeToggle" class="theme">ライト表示へ</button>
   </aside>
 
@@ -253,7 +243,7 @@
           <label>日付（1行1日、YYYY-MM-DD）<textarea id="calendarDates" rows="10" spellcheck="false"></textarea></label>
           <label>期間（1行1期間、開始日 / 終了日）<textarea id="calendarRanges" rows="10" spellcheck="false"></textarea></label>
         </div>
-        <div class="actions"><button id="plannerSave" type="button" data-role="admin">構成に保存</button><button id="plannerWrite" class="danger" data-needs-write>機器へ書込み</button></div>
+        <div class="actions"><button id="plannerSave" type="button">構成に保存</button><button id="plannerWrite" class="danger" data-needs-write>機器へ書込み</button></div>
       </form>
       <details class="panel inspect-result"><summary>機器から取得したプロパティ</summary><pre id="plannerResult" class="result">未取得</pre></details>
     </section>

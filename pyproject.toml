@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bacnet-workbench-core"
-version = "0.2.0"
+version = "0.2.1"
 description = "Docker-hosted BACnet engineering workbench with explicit capability evidence"
 requires-python = ">=3.13"
 dependencies = [
@@ -23,7 +23,6 @@ test = ["pytest>=9,<10", "pytest-asyncio>=1,<2", "httpx>=0.28,<1", "playwright>=
 
 [project.scripts]
 bacnet-server = "workbench.cli:server"
-bacnet-account = "workbench.accounts:main"
 bacnet-workbench = "workbench.cli:main"
 
 [tool.setuptools.package-data]

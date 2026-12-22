@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from .errors import WorkbenchError
-from .auth import principal
 from .audit import AuditChain
 from .models import Profile
 
@@ -82,11 +81,9 @@ class Store:
                 raise
 
     def _append(self, kind: str, document: dict[str, Any]) -> dict:
-        actor = principal.get()
-        document = {**document, "actor": {"user": actor.username, "role": actor.role}}
         raw = json.dumps(document, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         if len(raw.encode()) > 32768:
-            raw = json.dumps({"truncated": True, "reason": "event exceeds 32 KiB", "actor":document["actor"]})
+            raw = json.dumps({"truncated": True, "reason": "event exceeds 32 KiB"})
         timestamp = datetime.now(timezone.utc).isoformat()
         cursor = self.db.execute("INSERT INTO events(time,kind,document) VALUES(?,?,?)",
                                  (timestamp, kind, raw))

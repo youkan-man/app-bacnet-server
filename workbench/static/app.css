@@ -25,16 +25,15 @@ dialog{width:min(560px,calc(100% - 32px));border:1px solid var(--line);border-ra
 /* Operational workspaces keep controls adjacent to their data. */
 .sidebar{overflow-y:auto;padding-top:18px;padding-bottom:16px;gap:12px}
 .sidebar nav{gap:2px}.sidebar nav button{min-height:39px;padding-top:6px;padding-bottom:6px}
-.identity{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:auto;color:var(--muted);overflow-wrap:anywhere}.identity button{min-height:34px;padding:4px 9px}.theme{margin-top:0}
-.login-screen{min-height:100vh;display:grid;place-items:center;padding:20px}
-.login-panel{width:min(440px,100%);padding:25px;display:grid;gap:17px}.login-panel h1{font-size:24px}
+.theme{margin-top:0}
+
 .planner-form{padding:16px;margin-top:16px;display:grid;gap:14px}.planner-form .toolbar{margin:12px 0}.planner-form .actions{margin-top:4px}
 .weekly-grid{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));gap:10px;margin:15px 0;overflow-x:auto}.weekly-grid textarea{min-height:150px}
 .exception-row{display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}.exception-row label{flex:1 1 150px}.exception-row label:last-of-type{flex:3 1 260px}
 #scheduleEditor>label{margin-top:12px}.inspect-result{margin-top:16px;padding:12px}.file-content{min-height:120px;padding:16px;max-height:440px;overflow:auto;margin:12px 0;white-space:pre-wrap}
-#alarmRows select{min-width:130px}#alarmRows td:last-child{white-space:nowrap}.identity span{font-size:14px}
+#alarmRows select{min-width:130px}#alarmRows td:last-child{white-space:nowrap}
 @media(max-width:1200px){.weekly-grid{grid-template-columns:repeat(4,minmax(120px,1fr))}}
-@media(max-width:760px){.sidebar{position:static;overflow:visible}.sidebar nav button{min-height:37px}.identity{margin:0;justify-content:flex-start}.weekly-grid{grid-template-columns:repeat(2,minmax(120px,1fr))}.planner-form{padding:12px}.login-panel{padding:20px}.sidebar .theme{position:static;margin:0;align-self:flex-end}.topbar .badge{font-size:13px}.exception-row label{flex-basis:100%}}
+@media(max-width:760px){.sidebar{position:static;overflow:visible}.sidebar nav button{min-height:37px}.weekly-grid{grid-template-columns:repeat(2,minmax(120px,1fr))}.planner-form{padding:12px}.sidebar .theme{position:static;margin:0;align-self:flex-end}.topbar .badge{font-size:13px}.exception-row label{flex-basis:100%}}
 
 /* Identifiers must remain readable even beside long event JSON summaries. */
 #eventRows td:first-child{min-width:52px;white-space:nowrap;overflow-wrap:normal}
