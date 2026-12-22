@@ -57,8 +57,7 @@ $("networkInterface").addEventListener("change",()=>{
 });
 $("networkRestrict").addEventListener("change",()=>{$("networkCIDRs").disabled=!$("networkRestrict").checked;});
 $("networkReload").addEventListener("click",()=>perform($("networkReload"),"取得中…",async()=>{
-  if(networkUI.dirty&&!await confirmOperation("通信設定の編集を破棄","保存済みの通信設定を再取得します。","再取得"))return;
-  await loadNetwork(true);
+  forgetDraft("connections");await loadNetwork(true);
 }));
 $("networkForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("networkApply"),"再接続中…",async()=>{
@@ -76,16 +75,12 @@ $("networkForm").addEventListener("submit",event=>{
     n.mstp=kind==="mstp"?{device:$("networkSerial").value.trim(),baud:Number($("networkBaud").value),
       max_master:Number($("networkMaster").value),max_info_frames:Number($("networkFrames").value)}:null;
     if(kind==="ipv6"&&$("networkInterface").value!=="manual")n.ipv6_interface=$("networkInterface").value.split("|")[0];
-    if(!await confirmOperation("BACnet通信設定を適用",{
-      "Web公開先":"変更しません","方式":kind,"ローカル接続":n.address,
-      "通信":"BACnetだけを停止・再接続します。現在のCOV監視は終了し、書込みはロックされます。",
-      "失敗時":"保存済み設定に戻し、元の通信が動いていた場合は再接続します。"},"適用"))return;
     try{
       const result=await api("/api/network","PUT",{network:n,expected_revision:networkUI.revision,start:$("networkStart").checked,confirm:"APPLY NETWORK"});
       state.status=result.status;state.devices=[];state.objects=[];state.objectGeneration++;state.readGeneration++;state.selected=null;
       $("inspector").hidden=true;$("objectLayout").classList.remove("inspecting");renderDevices();renderObjects();controls();
       if(!state.profileDirty)await loadProfile();
-      await loadNetwork(true);
+      forgetDraft("connections");await loadNetwork(true);if(isServer())await refreshHosts();
       notice("BACnet通信設定を適用しました。Web公開先は変更していません。");
     }catch(error){await refreshStatus();throw error;}
   });
@@ -97,6 +92,7 @@ async function loadDestinations(){
     node("td",{},node("button",{"data-use-destination":d.id},"使用"),
       node("button",{"data-edit-destination":d.id},"編集"),node("button",{"data-delete-destination":d.id},"削除")))));
   $("destinationsEmpty").hidden=networkUI.destinations.length>0;
+  if(!isServer())syncTargets(networkUI.destinations);
 }
 function clearDestination(){
   networkUI.editing=null;$("destinationName").value="";$("destinationAddress").value="";$("destinationInstance").value="";
@@ -109,27 +105,13 @@ $("destinationForm").addEventListener("submit",event=>{
     const d={name:$("destinationName").value.trim(),transport:$("destinationTransport").value,
       address:$("destinationAddress").value.trim(),instance:$("destinationInstance").value===""?null:Number($("destinationInstance").value)};
     const old=networkUI.editing;
-    if(old)await api("/api/connections/"+old.id,"PUT",{expected_revision:old.revision,destination:d});
-    else await api("/api/connections","POST",d);
-    clearDestination();await loadDestinations();notice("接続先を保存しました。通信は停止していません。");
+    let saved;
+    if(old)saved=await api("/api/connections/"+old.id,"PUT",{expected_revision:old.revision,destination:d});
+    else saved=await api("/api/connections","POST",d);
+    clearDestination();await loadDestinations();if(!contextState.targetId){contextState.targetId=saved.id;syncTargets(networkUI.destinations);}notice("接続先を保存しました。通信は停止していません。");
   });
 });
-function useDestination(d){
-  if(document.querySelector("[data-busy]"))throw new Error("実行中の操作が終わってから接続先を切り替えてください。");
-  if(state.status.network.transport!==d.transport)throw new Error("通信方式が異なります。先にBACnet側の通信設定を適用してください。");
-  for(const id of ["discoveryAddress","browseAddress","covAddress","serviceAddress","alarmAddress","plannerAddress","historyAddress","fileAddress"]){
-    if($(id))$(id).value=d.address;
-  }
-  if(d.instance!==null)$("browseInstance").value=d.instance;
-  $("objectSource").value="remote";state.objects=[];state.devices=[];state.objectGeneration++;state.readGeneration++;
-  state.selected=null;$("inspector").hidden=true;$("objectLayout").classList.remove("inspecting");
-  renderObjects();renderDevices();$("browseAddress").disabled=false;$("browseInstance").disabled=false;
-  if(typeof operations!=="undefined"){
-    operations.alarms=[];operations.alarmCursor=null;operations.history=null;operations.file=null;operations.plannerUnsupported=true;
-    for(const id of ["alarmRows","historyRows"])if($(id))$(id).replaceChildren();
-  }
-  notice("接続先を "+d.name+"（"+d.address+"）へ切り替えました。既存のCOV監視は元の接続先で継続します。");
-}
+function useDestination(d){selectTarget(d);notice("接続先: "+d.name+" · "+d.address);}
 $("destinationRows").addEventListener("click",event=>{
   const use=event.target.closest("[data-use-destination]"),edit=event.target.closest("[data-edit-destination]"),del=event.target.closest("[data-delete-destination]");
   const id=use?.dataset.useDestination||edit?.dataset.editDestination||del?.dataset.deleteDestination;
@@ -140,10 +122,8 @@ $("destinationRows").addEventListener("click",event=>{
     $("destinationAddress").value=d.address;$("destinationInstance").value=d.instance??"";$("destinationSave").textContent="接続先を更新";
   }
   if(del)perform(del,"削除中…",async()=>{
-    if(!await confirmOperation("保存した接続先を削除",d.name+" / "+d.address,"削除"))return;
     await api("/api/connections/"+d.id+"?expected_revision="+d.revision,"DELETE");await loadDestinations();
     if(networkUI.editing?.id===d.id)clearDestination();
   });
 });
 document.addEventListener("workbench-ready",()=>{loadNetwork().catch(e=>notice(e.message,true));});
-window.addEventListener("beforeunload",event=>{if(networkUI.dirty){event.preventDefault();event.returnValue="";}});

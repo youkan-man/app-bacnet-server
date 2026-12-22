@@ -12,6 +12,7 @@ import urllib.request
 
 from playwright.sync_api import sync_playwright, expect
 from workbench.models import default_profile
+from browser_helpers import select_target
 
 ARTIFACTS = Path("artifacts")
 ARTIFACTS.mkdir(exist_ok=True)
@@ -75,10 +76,11 @@ def main():
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(urls[0])
                 page.wait_for_selector('body[data-ready="true"]')
+                page.locator('[data-view="objects"]').click()
                 expect(page.locator("#objectRows")).to_contain_text("Zone temperature")
                 snapshot(page, "server-objects-desktop")
                 page.locator('[data-inspect="analog-output,1"]').click()
-                with page.expect_response(lambda r: r.url.endswith("/api/read") and r.request.method == "POST") as reading:
+                with page.expect_response(lambda r: r.url.endswith("/properties/read") and r.request.method == "POST") as reading:
                     page.locator("#readButton").click()
                 assert reading.value.status == 200
                 expect(page.locator("#readResult")).to_have_text(re.compile(r"^21(?:\.0)?$"))
@@ -96,7 +98,7 @@ def main():
                 client.goto(urls[1])
                 client.wait_for_selector('body[data-ready="true"]')
                 expect(client.locator("#devicesEmpty")).to_be_visible()
-                client.locator("#discoveryAddress").fill(f"127.0.0.1:{udp_ports[0]}")
+                select_target(client,f"127.0.0.1:{udp_ports[0]}",100001)
                 client.locator("#discoverButton").click()
                 expect(client.locator("#deviceRows")).to_contain_text("100001")
                 snapshot(client, "client-discovery-desktop")
@@ -108,17 +110,11 @@ def main():
                 assert reading.value.status == 200
                 expect(client.locator("#readResult")).to_have_text(re.compile(r"^21(?:\.0)?$"))
                 client.locator("#armToggle").click()
-                expect(client.locator("#confirmDialog")).to_be_visible()
-                client.locator("#confirmCheck").check()
-                client.locator("#confirmAccept").click()
                 expect(client.locator("#writeButton")).to_be_enabled()
                 client.locator("#watchSelected").click()
                 expect(client.locator("#noticeText")).to_contain_text("COV監視を開始")
                 client.locator("#writeValue").fill("24.5")
                 client.locator("#writeButton").click()
-                expect(client.locator("#confirmSummary")).to_contain_text("24.5")
-                client.locator("#confirmCheck").check()
-                client.locator("#confirmAccept").click()
                 expect(client.locator("#readResult")).to_have_text("24.5")
                 snapshot(client, "client-write-desktop")
                 client.locator('[data-view="subscriptions"]').click()
@@ -129,8 +125,11 @@ def main():
                 client.locator("[data-cancel]").click()
                 expect(client.locator("#subscriptionRows")).to_contain_text("停止")
                 client.locator('[data-view="services"]').click()
-                client.locator("#serviceAddress").fill(f"127.0.0.1:{udp_ports[0]}")
-                client.locator("#sendService").click()
+                expect(client.locator("#contextEndpoint")).to_contain_text(str(udp_ports[0]))
+                expect(client.locator("#serviceName")).to_have_value("ReadPropertyRequest")
+                with client.expect_response(lambda r: r.url.endswith("/api/services/send")) as service_response:
+                    client.locator("#sendService").click()
+                assert service_response.value.status == 200, service_response.value.text()
                 expect(client.locator("#serviceResult")).to_contain_text("ReadPropertyACK")
                 client.locator('[data-view="events"]').click()
                 expect(client.locator("#eventRows")).to_contain_text("property.write")
@@ -152,7 +151,7 @@ def main():
                 (ARTIFACTS / "browser-results.json").write_text(json.dumps({
                     "status":"passed","wire":"actual UDP loopback","desktop":[1440,960],
                     "mobile":[390,844],"screenshots":len(list(ARTIFACTS.glob("*.png"))),
-                    "checks":["discovery","remote browse","local self-read","write confirmation",
+                    "checks":["discovery","remote browse","local self-read","direct write without dialogs",
                               "priority write","COV notification/cancel","generic service",
                               "draft preservation","page overflow","browser errors"],
                 }, indent=2))

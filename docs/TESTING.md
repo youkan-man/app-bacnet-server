@@ -74,3 +74,12 @@ variables and old cookies cannot reactivate user restrictions.
 
 Host/Origin checks, request validation, destination limits and write confirmations
 are tested separately and intentionally remain enabled.
+
+## Server hosting and UI revision
+
+The server has a dedicated hosted-device manager and separate per-device runtime,
+store and certificate context. The client has one shared destination selector,
+not per-page endpoint inputs. Confirmation/unload dialogs are removed. See
+[HOSTED-DEVICES.md](HOSTED-DEVICES.md) for the implemented boundary and lifecycle.
+Tests in test_hosting.py and browser_hosting.py exercise actual independent BACnet
+Device IDs and direct server/client workflows without mocked responses.

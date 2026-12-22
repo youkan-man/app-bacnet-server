@@ -242,7 +242,7 @@ class Runtime:
             app.device_object.vendorIdentifier = profile.device.vendor_id
             app.device_object.description = profile.device.description
             app.device_object.modelName = "BACnet Workbench"
-            app.device_object.applicationSoftwareVersion = "0.3.1"
+            app.device_object.applicationSoftwareVersion = "0.4.0"
             for point in points:
                 app.add_object(point)
             async with asyncio.timeout(profile.network.timeout_seconds):

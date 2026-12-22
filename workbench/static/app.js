@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const titles = {connections:"接続・ネットワーク",devices:"デバイス",objects:"オブジェクト",subscriptions:"COV監視",services:"サービス実行",profile:"プロファイル",catalog:"機能カタログ",events:"操作・通知履歴",alarms:"アラーム",planner:"スケジュール",history:"トレンドログ",files:"ファイル",security:"証明書・保全"};
-const state = {status:null,profile:null,revision:0,catalog:null,devices:[],objects:[],subscriptions:[],events:[],view:"devices",page:0,selected:null,objectGeneration:0,readGeneration:0,valueRevision:0,profileDirty:false,source:null,initialized:false};
+const titles = {hosting:"ホストデバイス",connections:"接続・ネットワーク",devices:"デバイス",objects:"オブジェクト",subscriptions:"COV監視",services:"サービス実行",profile:"プロファイル",catalog:"機能カタログ",events:"操作・通知履歴",alarms:"アラーム",planner:"スケジュール",history:"トレンドログ",files:"ファイル",security:"証明書・保全"};
+const state = {kind:null,hostId:"default",draftRevision:null,status:null,profile:null,revision:0,catalog:null,devices:[],objects:[],subscriptions:[],events:[],view:"devices",page:0,selected:null,objectGeneration:0,readGeneration:0,valueRevision:0,profileDirty:false,source:null,initialized:false};
 function node(tag, attrs, ...children) {
   const element = document.createElement(tag);
   for (const [key,value] of Object.entries(attrs || {})) {
@@ -29,11 +29,16 @@ function apiMessage(data) {
   if (Array.isArray(data.detail)) return data.detail.map((d) => d.loc.join(".") + ": " + d.msg).join(" / ");
   return typeof data.detail === "string" ? data.detail : "要求に失敗しました";
 }
-async function api(path, method="GET", body, responseType="json") {
+async function api(path, method="GET", body, responseType="json", readHost=null) {
+  if(readHost!==null&&method!=="GET")throw new Error("対象指定は読取り専用です。");
+  if(typeof contextState!=="undefined"&&contextState.switching&&!['GET','HEAD'].includes(method))throw new Error("デバイス切替中です。完了後に操作してください。");
+  const requestHost=state.hostId;
+  const requestEpoch=typeof contextState!=="undefined"?contextState.epoch:0;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), path === "/api/network" && method === "PUT" ? 120000 : 45000);
   try {
     const options = {method,signal:controller.signal,headers:{"X-Workbench-Request":"1"}};
+    if(state.kind==="server")options.headers["X-Workbench-Device"]=readHost??state.hostId;
     if (body !== undefined) {
       options.body = body instanceof Blob ? body : JSON.stringify(body);
       options.headers["Content-Type"] = "application/json";
@@ -42,6 +47,7 @@ async function api(path, method="GET", body, responseType="json") {
     const raw = await response.text();
     const data = response.ok && responseType === "text" ? raw : JSON.parse(raw);
     if (!response.ok) throw new Error(apiMessage(data));
+    if(path.startsWith("/api/")&&!path.startsWith("/api/hosting")&&!path.startsWith("/api/connections")&&typeof contextState!=="undefined"&&(state.hostId!==requestHost||contextState.epoch!==requestEpoch))throw new Error("対象が変更されたため古い応答を破棄しました。");
     return data;
   } catch (error) {
     if (error.name === "AbortError") throw new Error("HTTP要求がタイムアウトしました。書込みの適用結果は機器で確認してください。");
@@ -50,11 +56,13 @@ async function api(path, method="GET", body, responseType="json") {
 }
 async function perform(button, label, action) {
   if (button.dataset.busy) return;
+  if(contextState.switching){notice("デバイス切替中です。完了後に操作してください。",true);return;}
   const previous = button.textContent;
   button.dataset.busy = "true";
   button.disabled = true;
   button.setAttribute("aria-busy","true");
   button.textContent = label;
+  if(state.initialized)renderContext();
   try { return await action(); }
   catch (error) { notice(error.message, true); }
   finally {
@@ -63,60 +71,46 @@ async function perform(button, label, action) {
     button.removeAttribute("aria-busy");
     button.disabled = false;
     controls();
+    renderContext();
     if (document.activeElement === $("main") && !button.disabled) button.focus({preventScroll:true});
   }
 }
 function controls() {
   if (!state.status) return;
   const running = state.status.phase === "running" && !state.status.reconfiguring;
-  const available = running && state.status.transport_ready;
-  const names = {running:"通信中",stopped:"停止中",starting:"起動中",stopping:"停止中",error:"起動エラー"};
-  $("phase").textContent = running && !available ? "通信異常" : names[state.status.phase] || state.status.phase;
+  const available = running && state.status.transport_ready && !contextState.switching;
+  const names = {running:isServer()?"公開中":"通信中",stopped:"停止中",starting:"起動中",stopping:"停止中",error:"起動エラー"};
+  $("phase").textContent = contextState.switching ? "切替中" : running && !available ? "通信異常" : names[state.status.phase] || state.status.phase;
   $("phase").className = "badge " + (available ? "ok" : running || state.status.phase === "error" ? "error" : "");
-  $("role").textContent = state.status.role.toUpperCase();
+  $("role").textContent = isServer()?"DEVICE SERVER":"CLIENT CONSOLE";
   $("wireMode").textContent=state.status.wire_mode;
   $("localInstance").textContent = state.status.device.instance;
   $("localAddress").textContent = state.status.network.address;
   $("requestCount").textContent = state.status.stats.requests;
   $("failureCount").textContent = state.status.stats.failures;
   $("notificationCount").textContent = state.status.stats.notifications;
-  if (!$("runtimeToggle").dataset.busy) $("runtimeToggle").textContent = running ? "通信を停止" : "通信を開始";
-  $("runtimeToggle").disabled = !!$("runtimeToggle").dataset.busy || ["starting","stopping"].includes(state.status.phase);
-  if (!$("armToggle").dataset.busy) $("armToggle").textContent = state.status.write_armed ? "書込をロック（" + state.status.arm_seconds_remaining + "秒）" : "書込ロック解除";
+  if (!$("runtimeToggle").dataset.busy) $("runtimeToggle").textContent = running ? (isServer()?"公開を停止":"通信を停止") : (isServer()?"公開を開始":"通信を開始");
+  $("runtimeToggle").disabled = contextState.switching || !!$("runtimeToggle").dataset.busy || ["starting","stopping"].includes(state.status.phase);
+  if (!$("armToggle").dataset.busy) $("armToggle").textContent = state.status.write_armed ? "書込み ON · " + state.status.arm_seconds_remaining + "秒" : "書込み OFF";
   $("armToggle").classList.toggle("danger", state.status.write_armed);
   $("armToggle").disabled = !available || !!$("armToggle").dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-runtime]")) button.disabled = !available || !!button.dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !available || !state.status.write_armed || !!button.dataset.busy;
-  $("plannerSave").disabled=running;
-  $("profileSave").disabled = running || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
+  $("plannerSave").disabled=running||contextState.switching||!!$("plannerSave").dataset.busy;
+  $("pointSave").disabled=running||contextState.switching||!!$("pointSave").dataset.busy;
+  $("objectConfigState").textContent=running?"公開中 · 現在値は変更できます。構成編集は公開停止後に行います。":"停止中 · オブジェクト構成を編集できます";
+  renderContext();
+  $("profileSave").disabled = running || contextState.switching || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
 }
 async function refreshStatus() {
   state.status = await api("/api/status");
   controls();
 }
-function confirmOperation(title, details, action="実行") {
-  return new Promise((resolve) => {
-    const dialog = $("confirmDialog");
-    if (dialog.open) { resolve(false); return; }
-    const previous = document.activeElement;
-    $("confirmTitle").textContent = title;
-    $("confirmSummary").textContent = typeof details === "string" ? details : JSON.stringify(details, null, 2);
-    $("confirmCheck").checked = false;
-    $("confirmAccept").disabled = true;
-    $("confirmAccept").textContent = action;
-    dialog.returnValue = "cancel";
-    dialog.addEventListener("close", () => {
-      resolve(dialog.returnValue === "accept");
-      if (previous && previous.isConnected && !previous.disabled) previous.focus({preventScroll:true});
-      else $("main").focus({preventScroll:true});
-    }, {once:true});
-    dialog.showModal();
-  });
-}
-$("confirmCheck").addEventListener("change", () => { $("confirmAccept").disabled = !$("confirmCheck").checked; });
 $("noticeClose").addEventListener("click", () => { $("notice").hidden = true; });
 function showView(view, push=true) {
   if (!titles[view]) return;
+  const nav=document.querySelector('[data-view="'+view+'"]');
+  if(nav?.dataset.app && nav.dataset.app!==state.kind)view=isServer()?"hosting":"devices";
   state.view = view;
   $("pageTitle").textContent = titles[view];
   for (const key of Object.keys(titles)) $("view-" + key).hidden = key !== view;
@@ -125,6 +119,7 @@ function showView(view, push=true) {
     else button.removeAttribute("aria-current");
   }
   if (push) history.pushState({view}, "", "#" + view);
+  if (view === "hosting") refreshHosts().catch(e=>notice(e.message,true));
   if (view === "objects") refreshObjects().catch((e) => notice(e.message,true));
   if (view === "subscriptions") refreshSubscriptions().catch((e) => notice(e.message,true));
   if (view === "events") renderEvents();
@@ -141,20 +136,19 @@ function setTheme(theme) {
   $("themeToggle").textContent = theme === "dark" ? "ライト表示へ" : "ダーク表示へ";
   try { localStorage.setItem("workbench-theme", theme); } catch (_) {}
 }
-try { setTheme(localStorage.getItem("workbench-theme") || "dark"); } catch (_) { setTheme("dark"); }
+try { setTheme(localStorage.getItem("workbench-theme") || "light"); } catch (_) { setTheme("light"); }
 $("themeToggle").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 $("runtimeToggle").addEventListener("click", () => perform($("runtimeToggle"),"処理中…",async () => {
   if (state.status.phase === "running") {
-    if (!await confirmOperation("BACnet通信を停止", "実行中のCOV監視も停止します。","停止")) return;
     state.status = await api("/api/runtime/stop","POST",{confirm:"STOP"});
   } else state.status = await api("/api/runtime/start","POST",{});
   controls();
   await refreshObjects();
+  if(isServer())await refreshHosts();
 }));
 $("armToggle").addEventListener("click", () => perform($("armToggle"),"処理中…",async () => {
   if (state.status.write_armed) state.status = await api("/api/write-arm","DELETE");
   else {
-    if (!await confirmOperation("遠隔機器への書込みを有効化", "この操作画面からの書込みを600秒間許可します。機器の運転状態に影響する可能性があります。","書込を有効化")) return;
     state.status = await api("/api/write-arm","POST",{confirm:"ENABLE WRITES",seconds:600});
   }
   controls();
@@ -172,7 +166,7 @@ $("discoveryForm").addEventListener("submit", (event) => {
   event.preventDefault();
   perform($("discoverButton"),"探索中…",async () => {
     const low=$("discoveryLow").value,high=$("discoveryHigh").value;
-    const result=await api("/api/discover","POST",{address:$("discoveryAddress").value.trim(),
+    const result=await api("/api/discover","POST",{address:$("discoveryScope").value==="broadcast"?"*":targetAddress(),
       low:low === "" ? null : Number(low),high:high === "" ? null : Number(high)});
     state.devices=(await api("/api/devices")).items;
     renderDevices();
@@ -180,23 +174,16 @@ $("discoveryForm").addEventListener("submit", (event) => {
     await refreshStatus();
   });
 });
-$("deviceRows").addEventListener("click", (event) => {
-  const button=event.target.closest("[data-device]");
-  if (!button) return;
-  $("objectSource").value="remote";
-  $("browseAddress").value=button.dataset.device;
-  $("browseInstance").value=button.dataset.instance;
-  state.objects=[];state.page=0;
-  showView("objects");
-  perform($("browseButton"),"取得中…",browseRemote);
+$("deviceRows").addEventListener("click",async(event)=>{
+  const button=event.target.closest("[data-device]");if(!button)return;
+  try{await useDiscoveredDevice(button.dataset.device,Number(button.dataset.instance));showView("objects");await perform($("browseButton"),"取得中…",browseRemote);}
+  catch(error){notice(error.message,true);}
 });
-function sourceAddress() {
-  return $("objectSource").value === "local" ? state.status.network.address.replace(/\/\d+(?=:|$)/,"").replace(/^0\.0\.0\.0(?=:|$)/,"127.0.0.1") : $("browseAddress").value.trim();
-}
+function sourceAddress(){return targetAddress();}
 async function browseRemote() {
   const generation=++state.objectGeneration;
-  const address=$("browseAddress").value.trim();
-  const instance=Number($("browseInstance").value);
+  const address=targetAddress();
+  const instance=targetInstance();
   const result=await api("/api/read","POST",{address,object_id:"device,"+instance,property_id:"object-list"});
   if (generation !== state.objectGeneration) return;
   if (!Array.isArray(result.value)) throw new Error("object-listの応答が配列ではありません。");
@@ -206,12 +193,12 @@ async function browseRemote() {
   await loadRemotePage(generation);
 }
 async function loadRemotePage(generation=state.objectGeneration) {
-  if ($("objectSource").value !== "remote" || !state.objects.length) return;
+  if (isServer() || !state.objects.length) return;
   const rows=filteredObjects().slice(state.page*100,state.page*100+100);
   for (let start=0;start<rows.length;start+=32) {
     const batch=rows.slice(start,start+32);
     try {
-      const result=await api("/api/read-multiple","POST",{address:$("browseAddress").value.trim(),
+      const result=await api("/api/read-multiple","POST",{address:targetAddress(),
         references:batch.map((r)=>({object_id:r.identifier,properties:r.identifier.startsWith("device,") || r.identifier.startsWith("network-port,") ? ["object-name"] : ["object-name","present-value","units"]}))});
       if (generation !== state.objectGeneration) return;
       for (const value of result.items) {
@@ -225,12 +212,15 @@ async function loadRemotePage(generation=state.objectGeneration) {
     } catch (error) { notice("複数読取り: "+error.message,true); return; }
   }
 }
-async function refreshObjects() {
-  const local=$("objectSource").value==="local";
-  $("browseAddress").disabled=local;
-  $("browseInstance").disabled=local;
-  if (local) {
-    state.objects=state.status && state.status.phase==="running" ? (await api("/api/local-objects")).items : [];
+async function refreshObjects(){
+  if(isServer()){
+    if(state.status?.phase==="running")state.objects=(await api("/api/local-objects")).items;
+    else {
+      state.objects=(state.profile?.objects||[]).map(p=>({identifier:p.identifier,name:p.name,value:p.properties["present-value"],units:p.properties.units,configured:true}));
+      for(const [name,type] of [["schedules","schedule"],["calendars","calendar"],["trends","trend-log"],["files","file"],["alarms","analog-value"]]){
+        for(const p of state.profile?.[name]||[])state.objects.push({identifier:type+","+p.instance,name:p.name,value:null,configured:true});
+      }
+    }
   }
   renderObjects();
 }
@@ -244,7 +234,7 @@ function renderObjects() {
   const rows=all.slice(state.page*100,state.page*100+100);
   $("objectRows").replaceChildren(...rows.map((r)=>node("tr",{"aria-selected":String(state.selected && state.selected.identifier===r.identifier || false)},
     node("td",{},r.identifier),node("td",{},r.name||"—"),node("td",{},textValue(r.value)),node("td",{},textValue(r.units)),
-    node("td",{},node("button",{"data-inspect":r.identifier},"参照")))));
+    node("td",{},node("button",{"data-inspect":r.identifier},"詳細"),...(isServer() && state.profile.objects.some(p=>p.identifier===r.identifier)?[node("button",{"data-point-edit":r.identifier},"編集"),node("button",{"data-point-delete":r.identifier,class:"quiet danger"},"削除")]:[])))));
   $("objectCount").textContent=all.length ? (state.page*100+1)+"–"+(state.page*100+rows.length)+" / "+all.length+"件" : "0件";
   $("objectsEmpty").hidden=rows.length>0;
   $("objectPrev").disabled=state.page===0;
@@ -252,10 +242,7 @@ function renderObjects() {
 }
 $("browseForm").addEventListener("submit",(event)=>{
   event.preventDefault();
-  perform($("browseButton"),"取得中…",()=> $("objectSource").value==="local" ? refreshObjects() : browseRemote());
-});
-$("objectSource").addEventListener("change",()=>{
-  state.objectGeneration++;state.objects=[];state.page=0;closeInspector();refreshObjects().catch((e)=>notice(e.message,true));
+  perform($("browseButton"),"取得中…",()=> isServer() ? refreshObjects() : browseRemote());
 });
 $("objectFilter").addEventListener("input",()=>{state.page=0;renderObjects();});
 for (const [id,step] of [["objectPrev",-1],["objectNext",1]]) $(id).addEventListener("click",()=>{
@@ -274,6 +261,8 @@ function openInspector(row,button) {
   $("readResult").textContent=row.value===null||row.value===undefined?"未取得":JSON.stringify(row.value,null,2);
   $("relinquish").checked=false;$("writeValue").disabled=false;
   $("priority").value="8";
+  $("localValue").value=JSON.stringify(row.value??0);
+  $("localPriority").disabled=!row.priority_array;
   renderObjects();
   $("propertyId").focus({preventScroll:true});
   if (window.innerWidth<1200) $("inspector").scrollIntoView({block:"start",behavior:"auto"});
@@ -297,7 +286,7 @@ function readRequest() {
 }
 async function readSelected() {
   const generation=++state.readGeneration,valueRevision=state.valueRevision;
-  const result=await api("/api/read","POST",readRequest());
+  const result=await api(isServer()?hostingPath()+"/properties/read":"/api/read","POST",readRequest());
   if (generation!==state.readGeneration) return;
   $("readResult").textContent=JSON.stringify(result.value,null,2);
   if (valueRevision===state.valueRevision) $("writeValue").value=JSON.stringify(result.value,null,2);
@@ -324,10 +313,9 @@ $("priority").value="8";
 $("relinquish").addEventListener("change",()=>{$("writeValue").disabled=$("relinquish").checked;});
 $("writeForm").addEventListener("submit",(event)=>{
   event.preventDefault();
-  perform($("writeButton"),"確認中…",async()=>{
+  perform($("writeButton"),"送信中…",async()=>{
     const request={...readRequest(),value:$("relinquish").checked?null:JSON.parse($("writeValue").value),
       priority:$("priority").value===""?null:Number($("priority").value),confirm:"WRITE"};
-    if (!await confirmOperation("BACnet WriteProperty",request,"書込み")) return;
     const result=await api("/api/write","POST",request);
     notice(result.acknowledged?"機器からSimpleACKを受信しました。":"書込み応答を確認してください。");
     await readSelected();await refreshStatus();
@@ -345,7 +333,7 @@ $("watchSelected").addEventListener("click",()=>perform($("watchSelected"),"登�
 $("subscriptionForm").addEventListener("submit",(event)=>{
   event.preventDefault();
   perform($("subscribeButton"),"登録中…",()=>subscribeRequest({
-    address:$("covAddress").value.trim(),object_id:$("covObject").value.trim(),
+    address:targetAddress(),object_id:$("covObject").value.trim(),
     lifetime:Number($("covLifetime").value),confirmed:$("covConfirmed").checked}));
 });
 async function refreshSubscriptions() {
@@ -398,10 +386,9 @@ $("serviceForm").addEventListener("submit",(event)=>{
   event.preventDefault();
   perform($("sendService"),"送信中…",async()=>{
     const service=serviceDefinition();
-    const request={address:$("serviceAddress").value.trim(),service:service.name,parameters:JSON.parse($("serviceParameters").value)};
+    const request={address:targetAddress(),service:service.name,parameters:JSON.parse($("serviceParameters").value)};
     if (service.requires_write_arm) {
       if (!state.status.write_armed) throw new Error("書込ロックを解除してから実行してください。");
-      if (!await confirmOperation(service.name,request,"送信")) return;
       request.confirm="SEND";
     }
     const result=await api("/api/services/send","POST",request);
@@ -411,9 +398,9 @@ $("serviceForm").addEventListener("submit",(event)=>{
 function profileText(value) { $("profileEditor").value=JSON.stringify(value,null,2);state.profileDirty=false; }
 async function loadProfile() {
   const result=await api("/api/profile");state.profile=result.profile;state.revision=result.revision;
-  profileText(result.profile);$("profileRevision").textContent="Revision "+result.revision;
+  state.draftRevision=null;profileText(result.profile);$("profileRevision").textContent="Revision "+result.revision;
 }
-$("profileEditor").addEventListener("input",()=>{state.profileDirty=true;$("profileRevision").textContent="Revision "+state.revision+" · 未保存";});
+$("profileEditor").addEventListener("input",()=>{state.draftRevision??=state.revision;state.profileDirty=true;$("profileRevision").textContent="Revision "+state.revision+" · 未保存";});
 $("profileFile").addEventListener("change",async()=>{
   const file=$("profileFile").files[0];if(!file)return;
   try {
@@ -424,8 +411,7 @@ $("profileFile").addEventListener("change",async()=>{
   $("profileFile").value="";
 });
 $("profileReload").addEventListener("click",()=>perform($("profileReload"),"取得中…",async()=>{
-  if (state.profileDirty&&!await confirmOperation("未保存の編集内容を破棄","保存済みプロファイルを再取得します。","再取得")) return;
-  await loadProfile();
+  forgetDraft("profile");await loadProfile();
 }));
 $("profileValidate").addEventListener("click",()=>perform($("profileValidate"),"検証中…",async()=>{
   await api("/api/profile/validate","POST",JSON.parse($("profileEditor").value));
@@ -433,10 +419,10 @@ $("profileValidate").addEventListener("click",()=>perform($("profileValidate"),"
 }));
 $("profileSave").addEventListener("click",()=>perform($("profileSave"),"保存中…",async()=>{
   const value=JSON.parse($("profileEditor").value);
-  const result=await api("/api/profile","PUT",{profile:value,expected_revision:state.revision,confirm:"SAVE"});
-  state.revision=result.revision;state.profile=result.profile;state.profileDirty=false;
+  const result=await api("/api/profile","PUT",{profile:value,expected_revision:state.draftRevision??state.revision,confirm:"SAVE"});
+  state.revision=result.revision;state.profile=result.profile;state.profileDirty=false;state.draftRevision=null;
   $("profileRevision").textContent="Revision "+result.revision;
-  notice("プロファイルを保存しました。");await refreshStatus();
+  forgetDraft("profile");notice("プロファイルを保存しました。");await refreshStatus();if(isServer())await refreshHosts();
 }));
 function download(name,document) {
   downloadText(name, JSON.stringify(document,null,2));
@@ -497,10 +483,11 @@ $("eventFilter").addEventListener("input",renderEvents);
 $("eventsExport").addEventListener("click",()=>download("bacnet-events.json",state.events));
 function connectEvents(after) {
   if(state.source)state.source.close();
-  const source=new EventSource("/api/events/stream?after="+after);state.source=source;
-  source.onopen=()=>{$("streamStatus").textContent="履歴接続中";$("streamStatus").className="badge ok";};
-  source.onerror=()=>{$("streamStatus").textContent="履歴を再接続中";$("streamStatus").className="badge warning";};
+  const source=new EventSource("/api/events/stream?after="+after+(isServer()?"&host_device="+encodeURIComponent(state.hostId):""));state.source=source;
+  source.onopen=()=>{if(source!==state.source)return;$("streamStatus").textContent="履歴接続中";$("streamStatus").className="badge ok";};
+  source.onerror=()=>{if(source!==state.source)return;$("streamStatus").textContent="履歴を再接続中";$("streamStatus").className="badge warning";};
   source.onmessage=(message)=>{
+    if(source!==state.source)return;
     try {
       const event=JSON.parse(message.data);
       if(!state.events.some((e)=>e.id===event.id))state.events.push(event);
@@ -512,6 +499,7 @@ function connectEvents(after) {
   };
 }
 async function initialize() {
+  await initializeContext();
   const [status,profileData,catalogData,eventData]=await Promise.all([api("/api/status"),api("/api/profile"),api("/api/catalog"),api("/api/events")]);
   state.status=status;state.profile=profileData.profile;state.revision=profileData.revision;state.catalog=catalogData;state.events=eventData.items;
   profileText(state.profile);$("profileRevision").textContent="Revision "+state.revision;
@@ -520,21 +508,21 @@ async function initialize() {
   $("serviceName").value="ReadPropertyRequest";renderServiceFields();
   const properties=[...new Set(catalogData.objects.flatMap((o)=>o.properties.map((p)=>p.name)))].sort();
   $("propertyNames").replaceChildren(...properties.map((p)=>node("option",{value:p})));
-  $("objectSource").value=status.role==="server"?"local":"remote";
-  if(status.role==="client")$("objectSource").querySelector('option[value="local"]').disabled=true;
   state.devices=(await api("/api/devices")).items;renderDevices();controls();
-  showView(titles[location.hash.slice(1)]?location.hash.slice(1):status.role==="server"?"objects":"devices",false);
+  showView(titles[location.hash.slice(1)]?location.hash.slice(1):status.role==="server"?"hosting":"devices",false);
   connectEvents(eventData.cursor);
-  state.initialized=true;document.body.dataset.ready="true";
+  captureDraftDefaults();
+  state.initialized=true;document.body.dataset.ready="true";$("workspace").removeAttribute("data-loading");
+  await loadDestinations();restoreDrafts();
   document.dispatchEvent(new CustomEvent("workbench-ready"));
 }
-initialize().catch((error)=>notice("接続できません: "+error.message,true));
+document.addEventListener("DOMContentLoaded",()=>initialize().catch((error)=>notice("接続できません: "+error.message,true)));
 let refreshing=false;
 setInterval(async()=>{
-  if(!state.initialized||refreshing||document.hidden)return;
+  if(!state.initialized||refreshing||document.hidden||contextState.switching)return;
+  const epoch=contextState.epoch;
   refreshing=true;
-  try {await refreshStatus();if(state.view==="objects"&&$("objectSource").value==="local")await refreshObjects();}
-  catch(error){$("phase").textContent="API接続エラー";$("phase").className="badge error";}
+  try {await refreshStatus();if(state.view==="objects"&&isServer())await refreshObjects();if(state.view==="hosting")await refreshHosts();}
+  catch(error){if(epoch===contextState.epoch&&!contextState.switching){$("phase").textContent="API接続エラー";$("phase").className="badge error";}}
   finally{refreshing=false;}
 },3000);
-window.addEventListener("beforeunload",(event)=>{if(state.profileDirty){event.preventDefault();event.returnValue="";}});
