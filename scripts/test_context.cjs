@@ -8,7 +8,7 @@ function fixture() {
   const elements=new Map(),local=new Map();
   const $=id=>{
     if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,disabled:false,
-      classList:{remove(){}},replaceChildren(){},addEventListener(){}});
+      setAttribute(k,v){this[k]=v;},classList:{remove(){}},replaceChildren(){},addEventListener(){}});
     return elements.get(id);
   };
   const hosts=['default','one','two'].map((id,i)=>({id,profile:{device:{name:id,instance:100+i},network:{transport:'ipv4',address:'127.0.0.1:'+(47808+i)}}}));
@@ -52,7 +52,7 @@ function fixture() {
     const {run,sandbox,$,f,local}=fixture();
     await run('selectHost("one")');
     assert.equal(sandbox.state.hostId,'one');assert.equal($('activeHost').value,'one');
-    assert.equal($('contextName').textContent,'one');assert.equal(local.get('bacnet.host.id'),'one');
+    assert.equal($('contextEndpoint').textContent,'127.0.0.1:47809');assert.equal(local.get('bacnet.host.id'),'one');
     assert.equal(sandbox.state.profile.device.instance,101);assert.equal(f.closed,1);
     assert.equal($('pointForm').hidden,true);assert.equal($('hostEditForm').hidden,true);
     assert(f.requests.every(r=>r.host==='one'&&r.method==='GET'));
@@ -62,7 +62,7 @@ function fixture() {
     f.block=new Promise(resolve=>{release=resolve;});
     const switching=run('selectHost("two")');
     assert.equal(sandbox.state.hostId,'default');assert.equal($('activeHost').disabled,true);
-    assert.equal($('contextName').textContent,'デバイスを切替中…');assert.equal(f.closed,0);
+    assert.equal($('contextEndpoint').textContent,'切替中…');assert.equal(f.closed,0);
     await assert.rejects(run('selectHost("one")'),/実行中/);
     release();await switching;
     assert.equal(sandbox.state.hostId,'two');assert.equal($('activeHost').value,'two');
@@ -71,7 +71,7 @@ function fixture() {
     const {run,sandbox,$,f,local}=fixture();f.fail=true;
     await assert.rejects(run('selectHost("one")'),/Failed context load/);
     assert.equal(sandbox.state.hostId,'default');assert.equal($('activeHost').value,'default');
-    assert.equal($('contextName').textContent,'default');assert.equal(f.closed,0);
+    assert.equal($('contextEndpoint').textContent,'127.0.0.1:47808');assert.equal(f.closed,0);
     assert.equal(sandbox.state.events[0].id,9);assert.equal(local.has('bacnet.host.id'),false);
     assert.equal($('activeHost').disabled,false);
   }
@@ -80,7 +80,7 @@ function fixture() {
     const d={id:'saved',revision:4,name:'本館の接続先',address:'127.0.0.1:47808',transport:'ipv4',instance:101};
     sandbox.networkUI.destinations=[d];sandbox.chosen=d;run('contextState.target=chosen');
     await run('useDiscoveredDevice("127.0.0.1",101)');
-    assert.equal($('activeTarget').value,'saved');assert.equal($('contextName').textContent,'本館の接続先');
+    assert.equal($('activeTarget').value,'saved');assert.equal($('contextEndpoint').textContent,'127.0.0.1:47808');
     assert.equal(f.requests.length,0);
     d.instance=null;await run('useDiscoveredDevice("127.0.0.1",101)');
     assert.equal(f.requests.length,1);assert.equal(f.requests[0].method,'PUT');

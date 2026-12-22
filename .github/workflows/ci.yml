@@ -37,7 +37,7 @@ jobs:
           .venv/bin/python scripts/inspect_stack.py
           node --check workbench/static/app.js
           node --check workbench/static/operations.js
-          node --check workbench/static/mstp.js
+          node --check workbench/static/workspace.js
           node --check workbench/static/connections.js
           node --check workbench/static/context.js
           node --check workbench/static/hosting.js
@@ -48,17 +48,29 @@ jobs:
       - name: Unit, API, and real BACnet UDP tests
         run: .venv/bin/python -m pytest -q --junitxml=artifacts/pytest.xml
       - name: Install browser and Japanese fonts
+        id: browser_setup
         run: |
           .venv/bin/python -m playwright install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y fonts-noto-cjk
-      - name: Browser interactions and screenshots
-        run: |
-          .venv/bin/python scripts/browser_check.py
-          .venv/bin/python scripts/browser_operations.py
-          .venv/bin/python scripts/browser_mstp.py
-          .venv/bin/python scripts/browser_connections.py
-          .venv/bin/python scripts/browser_hosting.py
+      - name: Core browser workflows
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: .venv/bin/python scripts/browser_check.py
+      - name: Device operations browser workflows
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: .venv/bin/python scripts/browser_operations.py
+      - name: Native serial browser workflows
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: .venv/bin/python scripts/browser_mstp.py
+      - name: Connection browser workflows
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: .venv/bin/python scripts/browser_connections.py
+      - name: Hosted device browser workflows
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: .venv/bin/python scripts/browser_hosting.py
+      - name: All-page visual and navigation review
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: .venv/bin/python scripts/browser_ui_review.py
       - name: Container build and isolated startup
         run: |
           docker build -t bacnet-workbench:test .

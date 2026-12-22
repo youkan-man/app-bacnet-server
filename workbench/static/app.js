@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const titles = {hosting:"ホストデバイス",connections:"接続・ネットワーク",devices:"デバイス",objects:"オブジェクト",subscriptions:"COV監視",services:"サービス実行",profile:"プロファイル",catalog:"機能カタログ",events:"操作・通知履歴",alarms:"アラーム",planner:"スケジュール",history:"トレンドログ",files:"ファイル",security:"証明書・保全"};
+const titles = {hosting:"公開デバイス",connections:"BACnet接続",devices:"機器を探す",objects:"オブジェクト",subscriptions:"COV監視",services:"サービス実行",profile:"設定JSON",catalog:"型・サービス一覧",events:"操作履歴",alarms:"アラーム",planner:"スケジュール・日付",history:"トレンドログ",files:"ファイル",certificates:"証明書",backup:"バックアップ",diagnostics:"通信診断",vendor:"独自型の定義","host-new":"デバイスを追加","host-edit":"デバイス設定","point-edit":"オブジェクト設定","object-detail":"オブジェクト詳細","connection-edit":"接続設定","event-detail":"履歴の詳細"};
 const state = {kind:null,hostId:"default",draftRevision:null,status:null,profile:null,revision:0,catalog:null,devices:[],objects:[],subscriptions:[],events:[],view:"devices",page:0,selected:null,objectGeneration:0,readGeneration:0,valueRevision:0,profileDirty:false,source:null,initialized:false};
 function node(tag, attrs, ...children) {
   const element = document.createElement(tag);
@@ -29,13 +29,14 @@ function apiMessage(data) {
   if (Array.isArray(data.detail)) return data.detail.map((d) => d.loc.join(".") + ": " + d.msg).join(" / ");
   return typeof data.detail === "string" ? data.detail : "要求に失敗しました";
 }
-async function api(path, method="GET", body, responseType="json", readHost=null) {
+async function api(path, method="GET", body, responseType="json", readHost=null, transitionOwner=false) {
+  if(transitionOwner && (path!=="/api/connections/apply"||method!=="POST"))throw new Error("Invalid transition owner");
   if(readHost!==null&&method!=="GET")throw new Error("対象指定は読取り専用です。");
-  if(typeof contextState!=="undefined"&&contextState.switching&&!['GET','HEAD'].includes(method))throw new Error("デバイス切替中です。完了後に操作してください。");
+  if(typeof contextState!=="undefined"&&contextState.switching&&!transitionOwner&&!['GET','HEAD'].includes(method))throw new Error("デバイス切替中です。完了後に操作してください。");
   const requestHost=state.hostId;
   const requestEpoch=typeof contextState!=="undefined"?contextState.epoch:0;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), path === "/api/network" && method === "PUT" ? 120000 : 45000);
+  const timer = setTimeout(() => controller.abort(), ((path === "/api/network" && method === "PUT")||path==="/api/connections/apply") ? 120000 : 45000);
   try {
     const options = {method,signal:controller.signal,headers:{"X-Workbench-Request":"1"}};
     if(state.kind==="server")options.headers["X-Workbench-Device"]=readHost??state.hostId;
@@ -82,23 +83,23 @@ function controls() {
   const names = {running:isServer()?"公開中":"通信中",stopped:"停止中",starting:"起動中",stopping:"停止中",error:"起動エラー"};
   $("phase").textContent = contextState.switching ? "切替中" : running && !available ? "通信異常" : names[state.status.phase] || state.status.phase;
   $("phase").className = "badge " + (available ? "ok" : running || state.status.phase === "error" ? "error" : "");
-  $("role").textContent = isServer()?"DEVICE SERVER":"CLIENT CONSOLE";
+  $("role").textContent = isServer()?"SERVER":"CLIENT";
   $("wireMode").textContent=state.status.wire_mode;
   $("localInstance").textContent = state.status.device.instance;
   $("localAddress").textContent = state.status.network.address;
   $("requestCount").textContent = state.status.stats.requests;
   $("failureCount").textContent = state.status.stats.failures;
   $("notificationCount").textContent = state.status.stats.notifications;
-  if (!$("runtimeToggle").dataset.busy) $("runtimeToggle").textContent = running ? (isServer()?"公開を停止":"通信を停止") : (isServer()?"公開を開始":"通信を開始");
+  if (!$("runtimeToggle").dataset.busy) $("runtimeToggle").textContent = running ? (isServer()?"公開停止":"切断") : (isServer()?"公開開始":"接続");
   $("runtimeToggle").disabled = contextState.switching || !!$("runtimeToggle").dataset.busy || ["starting","stopping"].includes(state.status.phase);
-  if (!$("armToggle").dataset.busy) $("armToggle").textContent = state.status.write_armed ? "書込み ON · " + state.status.arm_seconds_remaining + "秒" : "書込み OFF";
+  if (!$("armToggle").dataset.busy) $("armToggle").textContent = state.status.write_armed ? "書込み可 · " + state.status.arm_seconds_remaining + "秒" : "書込みを許可";
   $("armToggle").classList.toggle("danger", state.status.write_armed);
   $("armToggle").disabled = !available || !!$("armToggle").dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-runtime]")) button.disabled = !available || !!button.dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !available || !state.status.write_armed || !!button.dataset.busy;
   $("plannerSave").disabled=running||contextState.switching||!!$("plannerSave").dataset.busy;
   $("pointSave").disabled=running||contextState.switching||!!$("pointSave").dataset.busy;
-  $("objectConfigState").textContent=running?"公開中 · 現在値は変更できます。構成編集は公開停止後に行います。":"停止中 · オブジェクト構成を編集できます";
+  $("objectConfigState").textContent=running?"構成編集には公開停止が必要です":"構成を編集できます";
   renderContext();
   $("profileSave").disabled = running || contextState.switching || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
 }
@@ -107,30 +108,12 @@ async function refreshStatus() {
   controls();
 }
 $("noticeClose").addEventListener("click", () => { $("notice").hidden = true; });
-function showView(view, push=true) {
-  if (!titles[view]) return;
-  const nav=document.querySelector('[data-view="'+view+'"]');
-  if(nav?.dataset.app && nav.dataset.app!==state.kind)view=isServer()?"hosting":"devices";
-  state.view = view;
-  $("pageTitle").textContent = titles[view];
-  for (const key of Object.keys(titles)) $("view-" + key).hidden = key !== view;
-  for (const button of document.querySelectorAll("[data-view]")) {
-    if (button.dataset.view === view) button.setAttribute("aria-current","page");
-    else button.removeAttribute("aria-current");
-  }
-  if (push) history.pushState({view}, "", "#" + view);
-  if (view === "hosting") refreshHosts().catch(e=>notice(e.message,true));
-  if (view === "objects") refreshObjects().catch((e) => notice(e.message,true));
-  if (view === "subscriptions") refreshSubscriptions().catch((e) => notice(e.message,true));
-  if (view === "events") renderEvents();
-  if (view === "catalog") renderCatalog();
-  if (view === "connections" && typeof loadNetwork === "function") loadNetwork().catch((e)=>notice(e.message,true));
-}
+function showView(view,push=true,path=null){navigateWorkspace(view,push,path);}
 $("navigation").addEventListener("click", (event) => {
   const button = event.target.closest("[data-view]");
-  if (button) showView(button.dataset.view);
+  if (button) {event.preventDefault();showView(button.dataset.view);}
 });
-window.addEventListener("popstate", () => showView(location.hash.slice(1) || "devices", false));
+window.addEventListener("popstate", () => restoreWorkspaceRoute(location.hash.slice(1)).catch(e=>notice(e.message,true)));
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $("themeToggle").textContent = theme === "dark" ? "ライト表示へ" : "ダーク表示へ";
@@ -248,11 +231,13 @@ $("objectFilter").addEventListener("input",()=>{state.page=0;renderObjects();});
 for (const [id,step] of [["objectPrev",-1],["objectNext",1]]) $(id).addEventListener("click",()=>{
   state.page+=step;renderObjects();loadRemotePage().catch((e)=>notice(e.message,true));
 });
-function openInspector(row,button) {
+function openInspector(row,button,push=true) {
+  if(!row)throw new Error("オブジェクトが見つかりません。");
   state.selected={...row,address:sourceAddress(),button};
   state.readGeneration++;state.valueRevision=0;
   $("inspector").hidden=false;
-  $("objectLayout").classList.add("inspecting");
+  showView("object-detail",push,"objects/"+encodeURIComponent(row.identifier));
+  $("pageTitle").textContent=row.name||row.identifier;
   $("selectedName").textContent=row.name||"プロパティ";
   $("selectedObject").textContent=row.identifier;
   $("propertyId").value=row.identifier.startsWith("device,")||row.identifier.startsWith("network-port,")?"object-name":"present-value";
@@ -265,16 +250,15 @@ function openInspector(row,button) {
   $("localPriority").disabled=!row.priority_array;
   renderObjects();
   $("propertyId").focus({preventScroll:true});
-  if (window.innerWidth<1200) $("inspector").scrollIntoView({block:"start",behavior:"auto"});
+
 }
 function closeInspector() {
   const previous=state.selected && state.selected.identifier;
   state.selected=null;state.readGeneration++;
-  $("inspector").hidden=true;$("objectLayout").classList.remove("inspecting");renderObjects();
+  $("inspector").hidden=true;renderObjects();showView("objects");
   const button=[...document.querySelectorAll("[data-inspect]")].find((b)=>b.dataset.inspect===previous);
   if (button) button.focus({preventScroll:true});
 }
-$("inspectorClose").addEventListener("click",closeInspector);
 $("objectRows").addEventListener("click",(event)=>{
   const button=event.target.closest("[data-inspect]");
   if (button) openInspector(state.objects.find((r)=>r.identifier===button.dataset.inspect),button);
@@ -317,7 +301,7 @@ $("writeForm").addEventListener("submit",(event)=>{
     const request={...readRequest(),value:$("relinquish").checked?null:JSON.parse($("writeValue").value),
       priority:$("priority").value===""?null:Number($("priority").value),confirm:"WRITE"};
     const result=await api("/api/write","POST",request);
-    notice(result.acknowledged?"機器からSimpleACKを受信しました。":"書込み応答を確認してください。");
+    notice(result.acknowledged?"書込みを受理しました。":"応答を確認してください。");
     await readSelected();await refreshStatus();
   });
 });
@@ -415,14 +399,14 @@ $("profileReload").addEventListener("click",()=>perform($("profileReload"),"取�
 }));
 $("profileValidate").addEventListener("click",()=>perform($("profileValidate"),"検証中…",async()=>{
   await api("/api/profile/validate","POST",JSON.parse($("profileEditor").value));
-  notice("入力形式は有効です。通信開始時に接続設定とオブジェクト型を検証します。");
+  notice("JSONの形式は有効です。");
 }));
 $("profileSave").addEventListener("click",()=>perform($("profileSave"),"保存中…",async()=>{
   const value=JSON.parse($("profileEditor").value);
   const result=await api("/api/profile","PUT",{profile:value,expected_revision:state.draftRevision??state.revision,confirm:"SAVE"});
   state.revision=result.revision;state.profile=result.profile;state.profileDirty=false;state.draftRevision=null;
   $("profileRevision").textContent="Revision "+result.revision;
-  forgetDraft("profile");notice("プロファイルを保存しました。");await refreshStatus();if(isServer())await refreshHosts();
+  forgetDraft("profile");notice("保存しました。");await refreshStatus();if(isServer())await refreshHosts();
 }));
 function download(name,document) {
   downloadText(name, JSON.stringify(document,null,2));
@@ -447,7 +431,7 @@ $("vendorForm").addEventListener("submit",(event)=>{
       objects:[{name,identifier:Number($("vendorTypeId").value),base:$("vendorBase").value,properties:[property]}]});
     profile.device.vendor_id=id;
     profileText(profile);state.profileDirty=true;$("profileRevision").textContent="Revision "+state.revision+" · 未保存";
-    notice("Vendor定義を編集内容に追加しました。オブジェクトのidentifierには型名とinstanceを指定してください。");
+    $("vendorResult").textContent="設定JSONの下書きへ追加しました。";showView("profile");notice("独自型を下書きへ追加しました。");
   }catch(error){notice(error.message,true);}
 });
 function renderCatalog() {
@@ -475,7 +459,7 @@ function renderEvents() {
     const raw=JSON.stringify(e.data);
     return node("tr",{},node("td",{},e.id),node("td",{},new Date(e.time).toLocaleString()),
       node("td",{class:e.kind.includes("failed")||e.kind.includes("blocked")?"error-text":""},e.kind),
-      node("td",{},node("details",{},node("summary",{},raw.length>110?raw.slice(0,110)+"…":raw),node("pre",{},JSON.stringify(e.data,null,2)))));
+      node("td",{},node("span",{class:"event-summary"},raw.length>90?raw.slice(0,90)+"…":raw),node("button",{"data-event-id":e.id,class:"row-link"},"詳細")));
   }));
   $("eventsEmpty").hidden=rows.length>0;
 }
@@ -509,11 +493,12 @@ async function initialize() {
   const properties=[...new Set(catalogData.objects.flatMap((o)=>o.properties.map((p)=>p.name)))].sort();
   $("propertyNames").replaceChildren(...properties.map((p)=>node("option",{value:p})));
   state.devices=(await api("/api/devices")).items;renderDevices();controls();
-  showView(titles[location.hash.slice(1)]?location.hash.slice(1):status.role==="server"?"hosting":"devices",false);
+
   connectEvents(eventData.cursor);
   captureDraftDefaults();
   state.initialized=true;document.body.dataset.ready="true";$("workspace").removeAttribute("data-loading");
-  await loadDestinations();restoreDrafts();
+  await loadDestinations();
+  await restoreWorkspaceRoute(location.hash.slice(1));restoreDrafts();
   document.dispatchEvent(new CustomEvent("workbench-ready"));
 }
 document.addEventListener("DOMContentLoaded",()=>initialize().catch((error)=>notice("接続できません: "+error.message,true)));

@@ -43,3 +43,34 @@ def test_context_switch_and_target_identity_regressions():
                           capture_output=True,text=True,timeout=15)
     assert result.returncode==0,result.stdout+result.stderr
     assert 'Context switching checks passed' in result.stdout
+
+
+def test_navigation_groups_and_dedicated_editor_routes():
+    import xml.etree.ElementTree as ET
+    # The HTML parser records semantic structure without external test dependencies.
+    class Parents(HTMLParser):
+        def __init__(self):super().__init__();self.stack=[];self.parents={};self.groups=[]
+        def handle_starttag(self,tag,attrs):
+            a=dict(attrs)
+            if "id" in a:self.parents[a["id"]]=list(self.stack)
+            if "nav-group" in a.get("class",""):self.groups.append(a.get("aria-label"))
+            if tag not in {"input","meta","link","br","hr","img","source","wbr"}:self.stack.append((tag,a.get("id")))
+        def handle_endtag(self,tag):
+            for i in range(len(self.stack)-1,-1,-1):
+                if self.stack[i][0]==tag:self.stack=self.stack[:i];break
+    page=Parents();page.feed((ROOT/"index.html").read_text())
+    assert page.groups==["接続","データ操作","機器機能","保守","開発"]
+    for form,view in [("hostCreateForm","host-new"),("hostEditForm","host-edit"),("pointForm","point-edit"),("networkForm","connection-edit"),("inspector","object-detail")]:
+        assert ("section","view-"+view) in page.parents[form]
+    ids=set(page.parents)
+    assert not {"destinationForm","destinationSave","destinationTransport","networkStart","contextName","contextTransport","mstpEditor"}&ids
+    assert ("form","networkForm") in page.parents["destinationAddress"]
+    assert ("form","networkForm") in page.parents["networkAddress"]
+
+
+def test_non_sticky_content_header_and_no_duplicate_network_forms():
+    source=(ROOT/"index.html").read_text()
+    assert 'class="topbar"' not in source
+    assert 'class="contextbar"' not in source
+    assert not (ROOT/"mstp.js").exists()
+    assert '.page-heading{position:static' in (ROOT/"app.css").read_text()

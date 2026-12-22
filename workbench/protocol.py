@@ -324,7 +324,7 @@ class Runtime:
         self.store.event("runtime.stopped", {})
         return self.status()
 
-    async def reconfigure(self, request):
+    async def reconfigure(self, request, persist=None):
         async with self._lifecycle:
             revision, original = self.store.profile()
             if revision != request.expected_revision:
@@ -333,6 +333,8 @@ class Runtime:
                                              "network":request.network.model_dump(mode="json")})
             was_running=self.app is not None
             if candidate.network == original.network and (was_running == request.start):
+                if persist is not None:
+                    revision = persist(candidate, revision)
                 return {"revision":revision,"network":candidate.network.model_dump(mode="json"),"status":self.status(),"changed":False}
             self._reconfiguring=True
             try:
@@ -348,7 +350,7 @@ class Runtime:
                     self.subscriptions.clear()
                     if request.start:
                         await self._start_locked(candidate)
-                    new_revision=self.store.save_profile(candidate,revision)
+                    new_revision=(persist(candidate,revision) if persist is not None else self.store.save_profile(candidate,revision))
                 except BaseException as failure:
                     if self.app is not None:
                         await self._stop_locked()

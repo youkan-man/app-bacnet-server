@@ -20,7 +20,7 @@ function renderHosts(){
     return node("tr",{"data-host-row":h.id,"aria-selected":String(h.id===state.hostId)},
       node("td",{},node("strong",{},p.device.name),...(status.last_error?[node("div",{class:"error-text"},status.last_error)]:[])),
       node("td",{class:"mono"},p.device.instance),node("td",{},node("span",{class:"badge "+(status.transport_ready?"ok":status.phase==="error"?"error":"")},label)),
-      node("td",{class:"mono"},p.network.transport.toUpperCase()+" · "+p.network.address),
+      node("td",{class:"mono"},transportLabel(p.network.transport)+" · "+p.network.address),
       node("td",{},configuredCount(p)),node("td",{},h.start_on_boot?"自動公開":"手動"),
       node("td",{class:"row-actions"},node("button",{"data-host-select":h.id},"管理"),
         node("button",{"data-host-toggle":h.id,class:running?"quiet":"primary"},running?"停止":"公開"),
@@ -30,27 +30,28 @@ function renderHosts(){
 }
 $("hostFilter").addEventListener("input",renderHosts);
 $("hostReload").addEventListener("click",()=>perform($("hostReload"),"取得中…",refreshHosts));
-$("hostNew").addEventListener("click",()=>{
+function openNewHost(push=true){
   $("hostCreateForm").hidden=false;$("hostCreateInstance").value=hostingUI.nextInstance;
-  $("hostCreateName").focus();renderContext();
-});
-$("hostCreateClose").addEventListener("click",()=>{$("hostCreateForm").hidden=true;});
+  showView("host-new",push,"hosting/new");
+  keyValues($("hostTemplateSummary"),[["通信方式",transportLabel(state.status.network.transport)],["接続元",state.status.network.address]]);
+  $("hostCreateName").focus({preventScroll:true});
+}
+$("hostNew").addEventListener("click",()=>openNewHost());
 $("hostCreateForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("hostCreateSubmit"),"作成中…",async()=>{
     const h=await api("/api/hosting","POST",{name:$("hostCreateName").value.trim(),instance:Number($("hostCreateInstance").value),template_id:state.hostId,start_on_boot:$("hostCreateAuto").checked});
     $("hostCreateForm").hidden=true;$("hostCreateName").value="";
-    await refreshHosts();notice(h.profile.device.name+" を作成しました。管理からオブジェクトを追加できます。");
+    await refreshHosts();showView("hosting");notice(h.profile.device.name+" を作成しました。");
   });
 });
-function editHost(h){
+function editHost(h,push=true){
   hostingUI.editing=h;$("hostEditForm").hidden=false;$("hostEditTitle").textContent=h.profile.device.name+" の設定";
   $("hostEditName").value=h.profile.device.name;$("hostEditInstance").value=h.profile.device.instance;
   $("hostEditDescription").value=h.profile.device.description;$("hostEditAccept").checked=h.profile.device.accept_network_writes;
   $("hostEditAuto").checked=h.start_on_boot;$("hostEditSave").disabled=h.status.phase==="running";
   $("hostEditState").textContent=h.status.phase==="running"?"公開停止後にデバイス構成を保存できます。":"Revision "+h.revision;
-  $("hostEditName").focus({preventScroll:true});$("hostEditForm").scrollIntoView({block:"nearest"});
+  showView("host-edit",push,"hosting/"+h.id+"/edit");$("pageTitle").textContent=h.profile.device.name+"の設定";$("hostEditName").focus({preventScroll:true});
 }
-$("hostEditClose").addEventListener("click",()=>{$("hostEditForm").hidden=true;hostingUI.editing=null;});
 $("hostEditForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("hostEditSave"),"保存中…",async()=>{
     const h=hostingUI.editing;if(!h)throw new Error("デバイスを選択してください。");
@@ -58,7 +59,7 @@ $("hostEditForm").addEventListener("submit",event=>{
     await api("/api/hosting/"+h.id,"PUT",{profile:p,expected_revision:h.revision,start_on_boot:$("hostEditAuto").checked});
     $("hostEditForm").hidden=true;hostingUI.editing=null;await refreshHosts();
     if(h.id===state.hostId){await loadProfile();await refreshStatus();}
-    notice("デバイス設定を保存しました。");
+    showView("hosting");notice("保存しました。");
   });
 });
 $("hostRows").addEventListener("click",async event=>{
@@ -75,7 +76,7 @@ $("hostRows").addEventListener("click",async event=>{
     // Fully switch away before removal, preserving each host's drafts and scope.
     if(key===state.hostId)await switchHostContext("default");
     await api("/api/hosting/"+key+"?expected_revision="+h.revision,"DELETE");await refreshHosts();
-    notice("デバイスの公開を停止し、一覧から削除しました。保存データは保持しています。");
+    notice("一覧から削除しました。データは保管されています。");
   });
 });
 function pointKindDefaults(){
@@ -85,14 +86,14 @@ function pointKindDefaults(){
   $("pointCommandable").checked=kind.includes("output");
   $("pointExtra").value=JSON.stringify(multi?{"number-of-states":3,"state-text":["Off","Low","High"]}:kind.startsWith("analog")?{"cov-increment":0.1}:{});
 }
-function newPoint(){
+function newPoint(push=true){
   hostingUI.pointOriginal=null;$("pointForm").hidden=false;$("pointFormTitle").textContent="オブジェクトを追加";
   $("pointType").value="analog-value";$("pointName").value="";
   const used=new Set(state.profile.objects.filter(p=>p.identifier.startsWith("analog-value,")).map(p=>Number(p.identifier.split(",")[1])));
   let instance=1;while(used.has(instance))instance++;$("pointInstance").value=instance;
-  pointKindDefaults();$("pointName").focus({preventScroll:true});
+  pointKindDefaults();showView("point-edit",push,"objects/new");$("pageTitle").textContent="オブジェクトを追加";$("pointName").focus({preventScroll:true});
 }
-function editPoint(identifier){
+function editPoint(identifier,push=true){
   const point=state.profile.objects.find(p=>p.identifier===identifier);if(!point)return;
   hostingUI.pointOriginal=identifier;$("pointForm").hidden=false;$("pointFormTitle").textContent="オブジェクトを編集";
   const [kind,instance]=identifier.split(",");
@@ -101,10 +102,10 @@ function editPoint(identifier){
   $("pointValue").value=JSON.stringify(point.properties["present-value"]??0);$("pointCommandable").checked=point.commandable;
   $("pointUnits").value=point.properties.units||"no-units";$("pointUnits").disabled=!kind.startsWith("analog");
   const extra={...point.properties};for(const key of ["present-value","relinquish-default","units"])delete extra[key];
-  $("pointExtra").value=JSON.stringify(extra,null,2);$("pointName").focus({preventScroll:true});
+  $("pointExtra").value=JSON.stringify(extra,null,2);showView("point-edit",push,"objects/"+encodeURIComponent(identifier)+"/edit");$("pageTitle").textContent=point.name+"の設定";$("pointName").focus({preventScroll:true});
 }
 $("pointType").addEventListener("change",pointKindDefaults);
-$("pointNew").addEventListener("click",newPoint);$("pointClose").addEventListener("click",()=>{$("pointForm").hidden=true;});
+$("pointNew").addEventListener("click",()=>newPoint());
 $("pointForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("pointSave"),"保存中…",async()=>{
     const properties=JSON.parse($("pointExtra").value);properties["present-value"]=JSON.parse($("pointValue").value);
@@ -113,7 +114,7 @@ $("pointForm").addEventListener("submit",event=>{
     const point={identifier:$("pointType").value+","+$("pointInstance").value,name:$("pointName").value.trim(),commandable:$("pointCommandable").checked,properties};
     await api(hostingPath()+"/objects","PUT",{expected_revision:state.revision,point,original_identifier:hostingUI.pointOriginal});
     await loadProfile();await refreshObjects();await refreshHosts();$("pointForm").hidden=true;
-    notice(point.name+" を保存しました。公開開始時にBACnetへ公開されます。");
+    showView("objects");notice(point.name+" を保存しました。");
   });
 });
 $("objectRows").addEventListener("click",event=>{

@@ -10,6 +10,7 @@ import time
 import urllib.request
 
 from playwright.sync_api import sync_playwright,expect
+from browser_helpers import go, select_target
 from workbench.models import default_profile
 from workbench.networking import interfaces
 
@@ -50,45 +51,44 @@ def main():
                 page=context.new_page();errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
                 page.goto(url);page.wait_for_selector('body[data-ready="true"]')
                 assert not context.cookies()
-                page.locator('[data-view="connections"]').click()
+                go(page,'diagnostics')
                 expect(page.locator("#httpBind")).to_have_text("0.0.0.0:"+str(http[2]))
-                for i in range(2):
-                    page.locator("#destinationName").fill("本館" if i==0 else "別棟")
-                    page.locator("#destinationAddress").fill(f"localhost:{udp[i]}")
-                    page.locator("#destinationInstance").fill(str(201+i))
-                    page.locator("#destinationSave").click()
-                    expect(page.locator("#destinationRows")).to_contain_text("本館" if i==0 else "別棟")
-                shot(page,"connections-destinations-desktop")
-                for i,name in enumerate(("本館","別棟")):
-                    page.locator("#destinationRows tr").filter(has_text=name).get_by_role("button",name="使用",exact=True).click()
-                    expect(page.locator("#noticeText")).to_contain_text("接続先:")
-                    page.locator('[data-view="objects"]').click()
-                    page.locator("#browseButton").click()
-                    expect(page.locator("#objectRows")).to_contain_text(str(21.25+i*10))
-                    page.locator('[data-view="connections"]').click()
-                original_origin=page.url.split("#")[0]
-                page.locator("#networkAddress").fill(f"127.0.0.2:{udp[3]}")
-                page.locator("#networkTimeout").fill("0.5")
-                with page.expect_response(lambda r:r.url.endswith("/api/network") and r.request.method=="PUT") as changed:
-                    page.locator("#networkApply").click()
+                for i,name in enumerate(('本館','別棟')):
+                    select_target(page,f'localhost:{udp[i]}',201+i,name=name)
+                go(page,'connections');shot(page,'connections-destinations-desktop')
+                for i,name in enumerate(('本館','別棟')):
+                    row=page.locator('#destinationRows tr').filter(has_text=name)
+                    with page.expect_response(lambda r:r.url.endswith('/api/connections/apply')) as selected:
+                        row.locator('[data-use-destination]').click()
+                    assert selected.value.status==200,selected.value.text()
+                    expect(page.locator('#activeTarget option:checked')).to_have_text(name)
+                    go(page,'objects');page.locator('#browseButton').click()
+                    expect(page.locator('#objectRows')).to_contain_text(str(21.25+i*10))
+                    go(page,'connections')
+                original_origin=page.url.split('#')[0]
+                page.locator('#destinationRows tr').filter(has_text='別棟').locator('[data-edit-destination]').click()
+                page.locator('#networkAddress').fill(f'127.0.0.2:{udp[3]}')
+                page.locator('#networkTimeout').fill('0.5')
+                with page.expect_response(lambda r:r.url.endswith('/api/connections/apply')) as changed:page.locator('#networkApply').click()
                 assert changed.value.status==200,changed.value.text()
-                expect(page.locator("#noticeText")).to_contain_text("Web公開先は変更していません")
-                assert page.url.split("#")[0]==original_origin
-                shot(page,"connections-rebind-desktop")
-                page.locator("#networkAddress").fill(f"198.51.100.254:{udp[3]}")
-                with page.expect_response(lambda r:r.url.endswith("/api/network") and r.request.method=="PUT") as failed:
-                    page.locator("#networkApply").click()
+                expect(page.locator('#view-connections')).to_be_visible()
+                assert page.url.split('#')[0]==original_origin
+                page.locator('#destinationRows tr').filter(has_text='別棟').locator('[data-edit-destination]').click()
+                expect(page.locator('#networkAddress')).to_have_value(f'127.0.0.2:{udp[3]}')
+                shot(page,'connections-rebind-desktop')
+                page.locator('#networkAddress').fill(f'198.51.100.254:{udp[3]}')
+                with page.expect_response(lambda r:r.url.endswith('/api/connections/apply')) as failed:page.locator('#networkApply').click()
                 assert failed.value.status==422
-                expect(page.locator("#noticeText")).to_contain_text("restored")
-                page.locator("#networkReload").click()
-                expect(page.locator("#networkAddress")).to_have_value(f"127.0.0.2:{udp[3]}")
-                page.locator("#destinationRows tr").filter(has_text="別棟").get_by_role("button",name="使用",exact=True).click()
-                page.locator('[data-view="objects"]').click();page.locator("#browseButton").click()
-                expect(page.locator("#objectRows")).to_contain_text("31.25")
-                page.locator('[data-view="connections"]').click()
-                page.set_viewport_size({"width":390,"height":844});shot(page,"connections-mobile")
-                other=context.new_page();other.goto(url+"#connections");other.wait_for_selector('body[data-ready="true"]')
-                expect(other.locator("#destinationRows")).to_contain_text("本館")
+                expect(page.locator('#noticeText')).to_contain_text('restored')
+                page.locator('#networkReload').click()
+                expect(page.locator('#networkAddress')).to_have_value(f'127.0.0.2:{udp[3]}')
+                go(page,'objects');page.locator('#browseButton').click()
+                expect(page.locator('#objectRows')).to_contain_text('31.25')
+                go(page,'connections')
+                page.locator('#destinationRows tr').filter(has_text='別棟').locator('[data-edit-destination]').click()
+                page.set_viewport_size({'width':390,'height':844});shot(page,'connections-mobile')
+                other=context.new_page();other.goto(url+'#connections');other.wait_for_selector('body[data-ready="true"]')
+                expect(other.locator('#destinationRows')).to_contain_text('本館')
                 assert not errors,errors
                 (ARTIFACTS/"connections-browser-results.json").write_text(json.dumps({
                     "status":"passed","http_host":lan,"http_bind":"0.0.0.0","targets":2,"transport":"actual UDP",
