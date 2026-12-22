@@ -77,3 +77,14 @@ not a CA or hub service. IPv6 owns direct socket binding and explicit VMAC resol
 BVLL/APDU encoding remains upstream. Browser operational pages never manufacture
 successful values. Snapshots validate all data before a single stopped-runtime
 transaction and use optimistic revision checking.
+
+## MS/TP boundary
+
+`mstp_models.py` owns serial-setting validation. `mstp.py` owns the bounded
+subprocess protocol, readiness, pending SEND acceptance, receive queue and cleanup.
+`native/mstp_bridge.c` owns TTY validation/exclusive lock and invokes the pinned
+upstream token/CRC/RS-485 state machine. No CLI path is accepted in a profile.
+Readiness means the serial port opened successfully, not that any remote device
+has acknowledged a request. RX dispatch is separate from IPC reads to prevent a
+reply waiting for an ACK from deadlocking the reader. Native failure makes /ready
+return 503; it never silently falls back to an IP transport.

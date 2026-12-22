@@ -7,6 +7,7 @@
   <title>BACnet Workbench</title>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js" defer></script>
+  <script src="/static/mstp.js" defer></script>
   <script src="/static/value_formats.js" defer></script>
   <script src="/static/snapshot_transport.js" defer></script>
   <script src="/static/operations.js" defer></script>
@@ -168,6 +169,24 @@
       <label class="editor-label">デバイス・通信・オブジェクト・Vendor定義
         <textarea id="profileEditor" class="profile-editor" rows="23" spellcheck="false" aria-label="BACnetプロファイルJSON"></textarea>
       </label>
+      <details id="mstpEditor" class="panel vendor-editor">
+        <summary>MS/TP シリアル接続</summary>
+        <form id="mstpForm">
+          <div class="toolbar">
+            <label class="grow">シリアルポート<input id="mstpDevice" value="/dev/bacnet-mstp" required spellcheck="false"></label>
+            <label>自局MAC<input id="mstpMac" type="number" min="0" max="127" value="1" required></label>
+            <label>通信速度（bps）<select id="mstpBaud"><option>9600</option><option>19200</option><option selected>38400</option><option>57600</option><option>76800</option><option>115200</option></select></label>
+          </div>
+          <div class="toolbar">
+            <label>最大マスターMAC<input id="mstpMaxMaster" type="number" min="0" max="127" value="127" required></label>
+            <label>トークン当り最大フレーム<input id="mstpMaxFrames" type="number" min="1" max="255" value="1" required></label>
+            <label class="check"><input id="mstpBroadcast" type="checkbox">ブロードキャスト探索</label>
+            <button id="mstpApply">編集JSONへ反映</button>
+            <button id="mstpStats" type="button" data-needs-runtime>通信カウンター取得</button>
+          </div>
+        </form>
+        <pre id="mstpResult" class="result" aria-live="polite">未取得</pre>
+      </details>
       <details class="panel vendor-editor">
         <summary>独自オブジェクト型を追加</summary>
         <form id="vendorForm">

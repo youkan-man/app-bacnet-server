@@ -11,6 +11,7 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8080
     sc_credentials_dir: Path | None = None
+    mstp_helper: Path = Path("/usr/local/bin/bacnet-mstp-bridge")
     autostart: bool = False
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "[::1]")
     allowed_origins: tuple[str, ...] = ()
@@ -30,6 +31,7 @@ class Settings:
             host=os.getenv("WORKBENCH_HOST", "127.0.0.1"),
             port=int(os.getenv("WORKBENCH_PORT", "8081" if selected == "client" else "8080")),
             sc_credentials_dir=Path(os.environ["WORKBENCH_SC_CREDENTIALS_DIR"]) if os.getenv("WORKBENCH_SC_CREDENTIALS_DIR") else None,
+            mstp_helper=Path(os.getenv("WORKBENCH_MSTP_HELPER", "/usr/local/bin/bacnet-mstp-bridge")),
             autostart=os.getenv("BACNET_AUTOSTART", "false").lower() == "true",
             allowed_hosts=tuple(x.strip() for x in os.getenv(
                 "WORKBENCH_ALLOWED_HOSTS", "127.0.0.1,localhost,[::1]").split(",") if x.strip()),

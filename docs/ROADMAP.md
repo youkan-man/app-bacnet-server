@@ -1,4 +1,4 @@
-# Remaining delivery gates after 0.2.1
+# Remaining delivery gates after 0.3
 
 ## Addressed in this change
 Shared time-limited write confirmation, SC node/certificate/failover
@@ -12,8 +12,13 @@ Login, accounts, sessions, role policy, account CLI and authentication Compose
 overlays have been removed. They are not deferred work and must not be reintroduced
 as an implicit prerequisite for other features.
 
+## Native MS/TP implementation delivered
+The Linux native link, process lifecycle, configuration/GUI, Docker helper and
+byte-level PTY interoperability tests are implemented. Real RS-485 hardware and
+long-duration qualification remain open rather than being inferred from PTY success.
+
 ## Still open
-1. Native serial MS/TP, IPv6 BBMD/FDR, legacy data links, complete router management,
+1. Physical MS/TP hardware qualification, IPv6 BBMD/FDR, legacy data links, complete router management,
    and real-network qualification for multicast/failover/segmentation edge cases.
 2. All standard optional domain object algorithms and service semantics, including
    full Life Safety, Access Control, Elevator and every alarm/enrollment algorithm.
@@ -26,5 +31,6 @@ as an implicit prerequisite for other features.
    accurate PICS, applicable 135.1 conformance testing and any required BTL certification.
 
 This repository has no approved formal Baseline or independent review sign-off.
-Draft PR state remains appropriate while the original all-standard scope is open.
-No production deployment, infrastructure repair or automatic merge is performed.
+Tested, bounded changes are merged after CI; the overall standard scope does not
+block delivery of verified work. No production deployment or unrelated infrastructure
+repair is performed.

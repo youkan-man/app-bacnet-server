@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "device": {
+    "instance": 100002,
+    "name": "MS/TP client",
+    "vendor_id": 999,
+    "accept_network_writes": false
+  },
+  "network": {
+    "transport": "mstp",
+    "address": "2",
+    "mode": "normal",
+    "mstp": {
+      "device": "/dev/bacnet-mstp",
+      "baud": 38400,
+      "max_master": 127,
+      "max_info_frames": 1
+    },
+    "allow_broadcast": false,
+    "timeout_seconds": 8
+  },
+  "objects": [],
+  "vendors": []
+}

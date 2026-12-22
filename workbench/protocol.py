@@ -25,6 +25,8 @@ from .object_services import ObjectServices
 from .managed_objects import build_managed
 from .secure_connect import Credentials, build_sc_application
 from .ipv6 import IPv6ApplicationMixin, build_ipv6_application, literal as ipv6_literal
+from .mstp import MSTPApplicationMixin, build_mstp_application, station as mstp_station
+from pathlib import Path
 from .catalog import SAFE_SERVICES, MONITOR_SERVICES, SERVICE_TYPES
 from .encoding import json_value
 from .errors import WorkbenchError
@@ -35,7 +37,7 @@ from .store import Store
 PROTOCOL_ERRORS = (ErrorRejectAbortNack, ErrorSequence)
 
 
-class GuardedApplication(ObjectServices, EventServices, IPv6ApplicationMixin, Application):
+class GuardedApplication(ObjectServices, EventServices, MSTPApplicationMixin, IPv6ApplicationMixin, Application):
     """Enforce inbound mutation policy separately from outbound UI write arming."""
     accept_network_writes = False
     event_sink = None
@@ -54,9 +56,10 @@ class GuardedApplication(ObjectServices, EventServices, IPv6ApplicationMixin, Ap
 
 
 class Runtime:
-    def __init__(self, store: Store, role: str, sc_credentials_dir=None):
+    def __init__(self, store: Store, role: str, sc_credentials_dir=None, mstp_helper=Path("/usr/local/bin/bacnet-mstp-bridge")):
         self.store, self.role = store, role
         self.credentials = Credentials(sc_credentials_dir)
+        self.mstp_helper = Path(mstp_helper)
         self.app: GuardedApplication | None = None
         self.profile: Profile | None = None
         self.phase = "stopped"
@@ -80,9 +83,10 @@ class Runtime:
         _, saved = self.store.profile()
         profile = self.profile if self.app else saved
         return {
-            "role": self.role, "phase": self.phase, "wire_mode": "BACnet/SC" if profile.network.transport=="sc" else "BACnet/IPv6" if profile.network.transport=="ipv6" else "BACnet/IP",
+            "role": self.role, "phase": self.phase, "wire_mode": "BACnet/SC" if profile.network.transport=="sc" else "BACnet/IPv6" if profile.network.transport=="ipv6" else "BACnet MS/TP" if profile.network.transport=="mstp" else "BACnet/IP",
             "transport_ready": self.transport_ready(),
             "secure_connect": self.sc_status(),
+            "mstp": next((layer.status() for layer in self.app.link_layers.values() if hasattr(layer,"statistics")), None) if self.app else None,
             "device": profile.device.model_dump(), "network": profile.network.model_dump(mode="json"),
             "write_armed": self.write_armed,
             "arm_seconds_remaining": max(0, int(self.armed_until - time.monotonic())),
@@ -97,6 +101,7 @@ class Runtime:
         if not self.app or self.phase!="running":
             return False
         return all((not hasattr(layer,"connector") or layer.connector.connected.is_set())
+                   and (not hasattr(layer,"is_ready") or layer.is_ready)
                    and (not hasattr(layer,"bbmdRegistrationStatus") or layer.bbmdRegistrationStatus==0)
                    for layer in self.app.link_layers.values())
 
@@ -122,6 +127,8 @@ class Runtime:
             if not broadcast or not profile.network.allow_broadcast:
                 raise WorkbenchError("broadcast_disabled", "Specify an address or enable broadcast in the profile", 403)
             return LocalBroadcast()
+        if profile.network.transport=="mstp":
+            return mstp_station(value)
         if profile.network.transport=="sc":
             from bacpypes3.pdu import SecureConnectAddress
             import re
@@ -187,7 +194,9 @@ class Runtime:
                     ttl=profile.network.foreign_ttl,
                     bbmd=profile.network.bbmd_peers if profile.network.mode == "bbmd" else None,
                 )
-                if profile.network.transport=="sc":
+                if profile.network.transport=="mstp":
+                    app=build_mstp_application(GuardedApplication,profile,self.mstp_helper)
+                elif profile.network.transport=="sc":
                     app=build_sc_application(GuardedApplication,profile,self.credentials)
                 elif profile.network.transport=="ipv6":
                     app=build_ipv6_application(GuardedApplication,profile)
@@ -200,12 +209,14 @@ class Runtime:
                 app.device_object.vendorIdentifier = profile.device.vendor_id
                 app.device_object.description = profile.device.description
                 app.device_object.modelName = "BACnet Workbench"
-                app.device_object.applicationSoftwareVersion = "0.2.1"
+                app.device_object.applicationSoftwareVersion = "0.3.0"
                 for point in points:
                     app.add_object(point)
                 async with asyncio.timeout(profile.network.timeout_seconds):
                     for layer in app.link_layers.values():
-                        if hasattr(layer,"connector"):
+                        if hasattr(layer,"statistics"):
+                            await layer.ready()
+                        elif hasattr(layer,"connector"):
                             await layer.connector.ready()
                         else:
                             await layer.server.ready()
@@ -220,7 +231,7 @@ class Runtime:
                     try:
                         await self._release_objects(app)
                     finally:
-                        app.close()
+                        await self._close_application(app)
                 self.phase, self.last_error = "error", str(exc)[:512]
                 self.store.event("runtime.failed", {"message": self.last_error})
                 if isinstance(exc, asyncio.CancelledError):
@@ -228,6 +239,15 @@ class Runtime:
                 if isinstance(exc, WorkbenchError):
                     raise
                 raise WorkbenchError("startup_failed", self.last_error or type(exc).__name__, 422) from exc
+
+    @staticmethod
+    async def _close_application(app):
+        try:
+            for layer in list(app.link_layers.values()):
+                if hasattr(layer,"aclose"):
+                    await layer.aclose()
+        finally:
+            app.close()
 
     @staticmethod
     async def _release_objects(app):
@@ -261,7 +281,7 @@ class Runtime:
                 try:
                     await self._release_objects(self.app)
                 finally:
-                    self.app.close()
+                    await self._close_application(self.app)
                     self.app = None
             self.phase = "stopped"
             self.store.event("runtime.stopped", {})

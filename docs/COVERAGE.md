@@ -1,4 +1,4 @@
-# BACnet coverage and acceptance evidence — 0.2.1
+# BACnet coverage and acceptance evidence — 0.3.1
 
 The intended baseline remains ANSI/ASHRAE 135-2024. This is **not** a full-standard,
 all-BIBB or BTL-certified implementation. Service schema availability, an incoming
@@ -12,6 +12,7 @@ separate properties. /api/catalog reports installed codecs and real handlers.
 |COV subscribe/renew/cancel|Implemented; cancellation now exits the context normally|Notification after original 30-second lifetime; renewal and wire cancellation observed|
 |Segmented object-list transfer|Implemented through stack|256-object response exceeding a single APDU|
 |BBMD / Foreign Device|Implemented through stack|Actual loopback FDR registration and forwarded discovery; multi-subnet hardware not qualified|
+|Native MS/TP|Linux isolated bacnet-stack process; serial settings, counters and Docker device mapping|Actual token/CRC/framed discovery, read/write/COV and segmented replies over OS PTYs; no hardware claim|
 |IPv6 normal node|Integrated|Real IPv6 UDP VMAC resolution, discovery, read/write; link-local multicast LAN qualification pending|
 |BACnet/SC node|Integrated|TLS 1.3 mutual trust, read/write, primary-hub failure and failover; wrong CA/expired credentials rejected|
 |SC certificate lifecycle|CSR, key-match/validity/trust validation, atomic generation activation|Generated test-only PKI and negative tests; external CA enrollment/CRL distribution remain operator workflows|
@@ -28,8 +29,9 @@ separate properties. /api/catalog reports installed codecs and real handlers.
 
 ## Deliberate limits
 
-- Native MS/TP serial/token state machine is not integrated. IPv6 BBMD/FDR is not
-  integrated. Ethernet, ARCNET, LonTalk and PTP links are not integrated.
+- Native MS/TP serial/token integration is implemented for Linux normal master nodes.
+  RS-485 electrical/driver qualification, auto-baud, slave/proxy and extended frames
+  remain unqualified or outside this implementation. IPv6 BBMD/FDR is not integrated. Ethernet, ARCNET, LonTalk and PTP links are not integrated.
 - The tool is an SC **node**, not a production hub/certificate-authority service.
   Direct SC connections, every Network Port command and standard certificate File
   enrollment workflows are not all integrated. Trusted operational certificates

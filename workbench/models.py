@@ -7,7 +7,7 @@ import math
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator, ValidationInfo
 
 MAX_INSTANCE = 4_194_302  # 4_194_303 is the reserved wildcard.
 NAME = r"^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
@@ -57,10 +57,12 @@ class Device(Model):
 
 
 from .secure_connect import SecureConnectConfig
+from .mstp_models import MSTPConfig
 
 
 class Network(Model):
-    transport: Literal["ipv4", "ipv6", "sc"] = "ipv4"
+    transport: Literal["ipv4", "ipv6", "sc", "mstp"] = "ipv4"
+    mstp: MSTPConfig | None = None
     secure_connect: SecureConnectConfig | None = None
     ipv6_vmac: str = Field(default="0x010001", pattern=r"^0x[0-9a-fA-F]{6}$")
     ipv6_interface: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]{1,32}$")
@@ -85,9 +87,13 @@ class Network(Model):
 
     @field_validator("address", "bbmd_address")
     @classmethod
-    def binding(cls, value: str | None) -> str | None:
+    def binding(cls, value: str | None, info: ValidationInfo) -> str | None:
         if value is None:
             return value
+        if info.field_name == "address" and info.data.get("transport") == "mstp":
+            if not value.isascii() or not value.isdecimal() or not 0 <= int(value) <= 127:
+                raise ValueError("Local MS/TP master MAC must be decimal 0..127")
+            return str(int(value))
         if re.fullmatch(r"0x[0-9A-Fa-f]{12}",value):
             if value.lower() in {"0x000000000000","0xffffffffffff"}:
                 raise ValueError("Reserved SC VMAC")
@@ -114,11 +120,24 @@ class Network(Model):
     @field_validator("bbmd_peers")
     @classmethod
     def peers(cls, values: list[str]) -> list[str]:
-        return [cls.binding(value) for value in values]
+        for value in values:
+            if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+(?::\d{1,5})?", value):
+                raise ValueError("Use literal IPv4[:UDP-port] for BBMD peers")
+            ipaddress.IPv4Address(value.split(":")[0])
+            if ":" in value and not 1 <= int(value.split(":")[1]) <= 65535:
+                raise ValueError("Invalid BBMD UDP port")
+        return values
 
     @model_validator(mode="after")
     def bbmd_requirements(self) -> "Network":
-        if self.transport=="sc":
+        if self.transport != "mstp" and self.mstp is not None:
+            raise ValueError("MS/TP settings require transport=mstp")
+        if self.transport == "mstp":
+            if self.mstp is None or self.mode != "normal" or self.secure_connect or self.bbmd_address or self.bbmd_peers:
+                raise ValueError("MS/TP requires a serial configuration and no IP/SC/BBMD mode")
+            if not self.address.isdecimal() or int(self.address) > self.mstp.max_master:
+                raise ValueError("Local MS/TP MAC must not exceed Max_Master")
+        elif self.transport=="sc":
             if self.secure_connect is None or not self.address.startswith("0x") or self.mode!="normal" or self.bbmd_address or self.bbmd_peers:
                 raise ValueError("SC requires a VMAC, secure_connect configuration, and normal mode without BBMD")
         elif self.transport=="ipv6":
