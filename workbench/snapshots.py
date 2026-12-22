@@ -8,7 +8,7 @@ import hashlib
 import hmac
 import json
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from bacpypes3.local.logbuffer import SQLiteLogBuffer
 from .audit import canonical
 from .managed_objects import prepare_storage
@@ -24,7 +24,7 @@ class Snapshot(BaseModel):
     profile: dict[str,Any]
     files: dict[str,str]
     trends: dict[str,list[str]]
-    trend_state: dict[str,dict[str,int]]
+    trend_state: dict[str,dict[str,StrictInt | None]]
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
@@ -85,8 +85,15 @@ def validate_snapshot(snapshot: Snapshot):
                 SQLiteLogBuffer.decode_record(record) # no pickle, paths or executable state
                 decoded_trends[key].append(record)
         for state in snapshot.trend_state.values():
-            if not set(state)<= {"totalRecordCount","lastNotifyRecord"} or any(not 0<=v<=4294967295 for v in state.values()):
-                raise ValueError("Invalid log counters")
+            if not set(state)<= {"totalRecordCount","lastNotifyRecord"}:
+                raise ValueError("Unknown log counter")
+            for key,value in state.items():
+                # Old snapshots contain null for this optional BACnet property.
+                # Preserve its absence, never invent a notification sequence.
+                if key=="lastNotifyRecord" and value is None:
+                    continue
+                if value is None or not 0<=value<=4294967295:
+                    raise ValueError("Invalid log counter")
     except Exception as error:
         raise WorkbenchError("snapshot_data","Snapshot state is invalid",422) from error
     return profile,decoded_files,decoded_trends

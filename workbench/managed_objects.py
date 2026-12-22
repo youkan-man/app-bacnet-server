@@ -68,6 +68,10 @@ class PersistentLogBuffer(LogBuffer):
         return json.loads(row[0]) if row else None
 
     def save_state(self, **state):
+        # Match the upstream LogBuffer contract: absent optional counters are not
+        # integers and must not be emitted as invalid snapshot state.
+        state={key:int(value) for key,value in state.items()
+               if key in {"totalRecordCount","lastNotifyRecord"} and value is not None}
         self.store.db.execute("INSERT INTO trend_state VALUES(?,?) ON CONFLICT(object_id) DO UPDATE SET state=excluded.state",
                               (self.key,json.dumps(state)))
 
