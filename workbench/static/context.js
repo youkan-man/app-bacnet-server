@@ -13,8 +13,8 @@ function localAddress(){
 function targetAddress(){
   if(isServer())return localAddress();
   const selected=contextState.target;
-  if(!selected)throw new Error("「接続・ネットワーク」で接続先を追加・選択してください。");
-  if(state.status.network.transport!==selected.transport)throw new Error("選択した接続先と通信方式が異なります。「接続・ネットワーク」で変更してください。");
+  if(!selected)throw new Error("「BACnet接続」で接続先を追加・選択してください。");
+  if(state.status.network.transport!==selected.transport)throw new Error("選択した接続先と通信方式が異なります。「BACnet接続」で変更してください。");
   return selected.address;
 }
 function targetInstance(){
@@ -27,14 +27,9 @@ function renderContext(){
   const server=isServer(),target=contextState.target;
   $("activeHost").value=contextState.pendingHostId||state.hostId;
   $("targetContextLabel").hidden=server;$("hostContextLabel").hidden=!server;
-  $("contextName").textContent=server?(state.status?.device.name||"—"):(target?.name||"接続先を選択してください");
-  $("contextEndpoint").textContent=server?(state.status?.network.address||"—"):(target?target.address+(target.instance===null?"":" · Device "+target.instance):"接続・ネットワークで設定");
-  $("contextTransport").textContent=(server?state.status?.network.transport:target?.transport)?.toUpperCase()||"未選択";
-  if(contextState.switching){
-    $("contextName").textContent="デバイスを切替中…";$("contextEndpoint").textContent="";
-  }
+  $("contextEndpoint").textContent=contextState.switching?"切替中…":server?(state.status?.network.address||"—"):(target?.address||"未選択");
+  $("contextbar").setAttribute("aria-busy",String(contextState.switching));
   $("activeHost").disabled=contextBusy();$("activeTarget").disabled=contextBusy();
-  if($("hostCreateNetwork"))$("hostCreateNetwork").textContent="通信設定: "+(state.status?.network.transport?.toUpperCase()||"")+" / "+(state.status?.network.address||"")+"（IPポートはデバイスごとに自動割当）";
 }
 function invalidateTargetData(){
   contextState.epoch++;state.objectGeneration++;state.readGeneration++;state.objects=[];state.devices=[];state.page=0;state.selected=null;
@@ -52,7 +47,7 @@ function syncTargets(items){
   contextState.target=items.find(d=>d.id===contextState.targetId)||null;
   if(!contextState.target && items.length===1){contextState.target=items[0];contextState.targetId=items[0].id;}
   if(!contextState.target){contextState.targetId="";}
-  $("activeTarget").replaceChildren(node("option",{value:""},"接続先を選択"),...items.map(d=>node("option",{value:d.id},d.name+" · "+d.address)));
+  $("activeTarget").replaceChildren(node("option",{value:""},"接続先を選択"),...items.map(d=>node("option",{value:d.id},d.name)));
   $("activeTarget").value=contextState.targetId;
   remember("bacnet.target.id",contextState.targetId);
   if(previous && JSON.stringify(previous)!==JSON.stringify(contextState.target))invalidateTargetData();
@@ -65,8 +60,8 @@ function selectTarget(d){
   invalidateTargetData();resetDraftFields();renderContext();restoreDrafts();
 }
 $("activeTarget").addEventListener("change",()=>{
-  try{selectTarget(networkUI.destinations.find(d=>d.id===$("activeTarget").value)||null);}
-  catch(error){$("activeTarget").value=contextState.targetId;notice(error.message,true);}
+  activateTarget(networkUI.destinations.find(d=>d.id===$("activeTarget").value)||null)
+    .catch(error=>{$("activeTarget").value=contextState.targetId;notice(error.message,true);});
 });
 function sameEndpoint(a,b,transport){
   const normalize=value=>String(value).toLowerCase().replace(transport==="ipv6"?/\]:47808$/:/:47808$/,transport==="ipv6"?"]":"");
@@ -77,8 +72,8 @@ async function useDiscoveredDevice(address,instance){
   const candidates=[contextState.target,...networkUI.destinations].filter(Boolean);
   let destination=candidates.find(d=>d.transport===state.status.network.transport&&sameEndpoint(d.address,address,d.transport)&&(d.instance===instance||d.instance===null));
   if(destination&&destination.instance===null){
-    const {id,revision,name,transport,address:originalAddress}=destination;
-    destination=await api("/api/connections/"+id,"PUT",{expected_revision:revision,destination:{name,transport,address:originalAddress,instance}});
+    const {id,revision,name,transport,address:originalAddress,network}=destination;
+    destination=await api("/api/connections/"+id,"PUT",{expected_revision:revision,destination:{name,transport,address:originalAddress,instance,network:network||null}});
   }
   if(!destination){destination=await api("/api/connections","POST",{name:"Device "+instance,transport:state.status.network.transport,address,instance});}
   await loadDestinations();selectTarget(destination);
@@ -124,6 +119,7 @@ async function switchHostContext(id){
     $("pointForm").hidden=true;$("hostEditForm").hidden=true;$("notice").hidden=true;
     restoreDrafts();
     await refreshObjects();
+    if(typeof showView==="function" && ["object-detail","point-edit","host-edit"].includes(state.view))showView("objects");
   }finally{
     contextState.switching=false;contextState.pendingHostId=null;
     renderHostSelector();controls();renderContext();

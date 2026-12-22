@@ -194,7 +194,7 @@ $("fileWriteForm").addEventListener("submit",event=>{
   });
 });
 $("auditVerify").addEventListener("click",()=>perform($("auditVerify"),"検証中…",async()=>{
-  const result=await api("/api/audit/verify");$("integrityResult").textContent=JSON.stringify(result,null,2);
+  const result=await api("/api/audit/verify");$("auditResult").textContent=result.valid?"監査チェーンは正常です。":"監査チェーンに不整合があります。";
 }));
 $("snapshotExport").addEventListener("click",()=>perform($("snapshotExport"),"取得中…",async()=>{
   const source=await api("/api/backup/export","GET",undefined,"text");
@@ -225,11 +225,11 @@ $("snapshotRestore").addEventListener("click",()=>perform($("snapshotRestore"),"
 }));
 async function certificateMetadata(){
   const data=await api("/api/certificates");$("certificateRequest").value=data.pending_csr||"";
-  $("certificateMetadata").textContent=JSON.stringify({...data,pending_csr:data.pending_csr?"作成済み":"なし"},null,2);
+  keyValues($("certificateMetadata"),[["状態",data.currently_valid?"有効":data.configured?"未設定／期限外":"保存先未設定"],["Subject",data.subject],["Issuer",data.issuer],["有効期限",data.valid_until],["SHA-256",data.fingerprint_sha256],["CSR",data.pending_csr?"作成済み":"なし"]]);
 }
 $("certificateRefresh").addEventListener("click",()=>perform($("certificateRefresh"),"取得中…",certificateMetadata));
 $("certificateCsr").addEventListener("click",()=>perform($("certificateCsr"),"作成中…",async()=>{
-  const result=await api("/api/certificates/csr","POST",{});$("certificateRequest").value=result.csr_pem;await certificateMetadata();notice("CSRを作成しました。秘密鍵はサーバーから出力されません。");
+  const result=await api("/api/certificates/csr","POST",{});$("certificateRequest").value=result.csr_pem;await certificateMetadata();notice("CSRを作成しました。");
 }));
 $("certificateForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("certificateActivate"),"送信中…",async()=>{

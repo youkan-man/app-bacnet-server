@@ -92,9 +92,12 @@ class Destination(Model):
     transport: Literal["ipv4","ipv6","sc","mstp"] = "ipv4"
     address: str = Field(min_length=1,max_length=256)
     instance: int | None = Field(default=None,ge=0,le=4_194_302)
+    network: Network | None = None
 
     @model_validator(mode="after")
     def valid(self):
+        if self.network is not None and self.network.transport != self.transport:
+            raise ValueError("Local and remote transport must match")
         if self.name != self.name.strip() or any(ord(c)<32 for c in self.name):
             raise ValueError("Use a non-empty destination name without control characters")
         if self.transport in {"ipv4","ipv6"}:
@@ -160,3 +163,79 @@ class Destinations:
             except BaseException:
                 self.store.db.execute("ROLLBACK");raise
         return {"deleted":True}
+
+
+class ConnectionApply(Model):
+    """One editor owns both saved identity and the local BACnet transport."""
+    expected_revision: int = Field(ge=1)
+    connection_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    expected_connection_revision: int | None = Field(default=None, ge=1)
+    destination: Destination
+    network: Network
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if (self.connection_id is None) != (self.expected_connection_revision is None):
+            raise ValueError("Both saved connection identity and revision are required")
+        if self.destination.transport != self.network.transport:
+            raise ValueError("Local and remote transport must match")
+        if self.destination.network is not None and self.destination.network != self.network:
+            raise ValueError("Only one local network definition is permitted")
+        return self
+
+
+async def save_and_connect(runtime, destinations: Destinations, request: ConnectionApply):
+    """Open transport first; commit profile/address book together or restore prior state.
+
+    The selection belongs to each browser. This operation does not set a global
+    active remote device, probe hardware, replay writes, or fake a remote handshake.
+    """
+    store=destinations.store
+    if runtime.role != "client" or store is not runtime.store:
+        raise WorkbenchError("client_only","Saved peer connections belong to the client application",404)
+    value=Destination.model_validate({**request.destination.model_dump(mode="json"),
+                                     "network":request.network.model_dump(mode="json")})
+    key=request.connection_id or uuid4().hex
+    output={}
+
+    def check():
+        if request.connection_id:
+            row=store.db.execute("SELECT revision FROM destinations WHERE id=?",(key,)).fetchone()
+            if not row or row[0]!=request.expected_connection_revision:
+                raise WorkbenchError("revision_conflict","Reload the connection before saving",409)
+        elif store.db.execute("SELECT count(*) FROM destinations").fetchone()[0]>=128:
+            raise WorkbenchError("destination_limit","Maximum 128 saved connections",409)
+
+    # Fail obvious stale requests without interrupting the running link. The same
+    # condition is rechecked inside the commit to cover changes while start awaits.
+    with store._lock:
+        check()
+
+    def persist(profile, revision):
+        with store._lock:
+            store.db.execute("BEGIN IMMEDIATE")
+            try:
+                check()
+                cur=store.db.execute("UPDATE profile SET document=?,revision=revision+1 WHERE singleton=1 AND revision=?",
+                                     (profile.model_dump_json(),revision))
+                if cur.rowcount!=1:
+                    raise WorkbenchError("revision_conflict","Reload local connection settings",409)
+                dest_revision=(request.expected_connection_revision or 0)+1
+                if request.connection_id:
+                    store.db.execute("UPDATE destinations SET revision=?,document=? WHERE id=?",
+                                     (dest_revision,value.model_dump_json(),key))
+                else:
+                    store.db.execute("INSERT INTO destinations VALUES(?,?,?)",
+                                     (key,dest_revision,value.model_dump_json()))
+                store._append("connection.applied",{"id":key,"revision":dest_revision,
+                                                   "profile_revision":revision+1,"name":value.name})
+                store.db.execute("COMMIT")
+                output.update(id=key,revision=dest_revision,**value.model_dump(mode="json"))
+                return revision+1
+            except BaseException:
+                store.db.execute("ROLLBACK")
+                raise
+
+    result=await runtime.reconfigure(NetworkApply(expected_revision=request.expected_revision,
+                      network=request.network,start=True,confirm="APPLY NETWORK"),persist=persist)
+    return {**result,"connection":output}

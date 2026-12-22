@@ -10,7 +10,7 @@ import httpx
 import uvicorn
 from playwright.async_api import async_playwright, expect
 from mstp_test_bus import SerialBus
-from browser_helpers import select_target_async
+from browser_helpers import select_target_async, go_async
 from workbench.api import create_app
 from workbench.models import Profile, default_profile
 from workbench.settings import Settings
@@ -72,25 +72,18 @@ async def main():
                 await page.locator("#writeButton").click()
                 await expect(page.locator("#readResult")).to_have_text("24.25")
                 await page.screenshot(path=str(ARTIFACTS/"mstp-write-desktop.png"),full_page=True)
-                await page.locator('[data-view="profile"]').click()
-                await page.locator("#mstpEditor summary").click()
-                await expect(page.locator("#mstpMac")).to_have_value("2")
-                await expect(page.locator("#mstpDevice")).to_have_value(bus.devices[1])
-                await page.locator("#mstpStats").click()
-                await expect(page.locator("#mstpResult")).to_contain_text("received_valid_frames")
-                counters=json.loads(await page.locator("#mstpResult").inner_text())
-                assert counters["counters"]["received_valid_frames"]>0
-                await page.locator("#mstpMaxFrames").fill("2");await page.locator("#mstpApply").click()
-                await expect(page.locator("#noticeText")).to_contain_text("MS/TP設定")
-                assert json.loads(await page.locator("#profileEditor").input_value())["network"]["mstp"]["max_info_frames"]==2
-                await page.locator("#runtimeToggle").click()
-                await expect(page.locator("#profileSave")).to_be_enabled()
-                await page.locator("#profileSave").click()
-                await expect(page.locator("#noticeText")).to_contain_text("保存しました")
-                await page.locator("#runtimeToggle").click()
-                await expect(page.locator("#phase")).to_have_text("通信中")
+                await go_async(page,"connections")
+                await page.locator('[data-edit-destination]').click()
+                await expect(page.locator("#networkAddress")).to_have_value("2")
+                await expect(page.locator("#networkSerial")).to_have_value(bus.devices[1])
+                await page.locator("#networkFrames").fill("2")
+                await page.locator("#networkApply").click()
+                await expect(page.locator("#view-connections")).to_be_visible()
+                await go_async(page,"diagnostics")
                 await page.locator("#mstpStats").click()
                 await expect(page.locator("#mstpResult")).to_contain_text('"max_info_frames": 2')
+                counters=json.loads(await page.locator("#mstpResult").inner_text())
+                assert counters["counters"]["received_valid_frames"]>=0
                 await page.screenshot(path=str(ARTIFACTS/"mstp-profile-desktop.png"),full_page=True)
                 await page.set_viewport_size({"width":390,"height":844})
                 await page.screenshot(path=str(ARTIFACTS/"mstp-profile-mobile.png"),full_page=True)

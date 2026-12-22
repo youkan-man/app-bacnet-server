@@ -26,7 +26,7 @@ from .security import BrowserBoundary
 from .settings import Settings
 from .store import Store
 from .hosting import Hosting, HostedCreate, HostedUpdate, PointUpdate, LocalValue
-from .networking import NetworkApply, Destination, DestinationUpdate, Destinations, interfaces
+from .networking import NetworkApply, Destination, DestinationUpdate, Destinations, interfaces, ConnectionApply, save_and_connect
 
 
 class ProfileUpdate(Model):
@@ -222,6 +222,10 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.post("/api/connections")
     async def connection_create(value: Destination, request: Request):
         return request.app.state.destinations.save(value)
+
+    @app.post("/api/connections/apply")
+    async def connection_apply(value: ConnectionApply, request: Request):
+        return await save_and_connect(runtime_for(request),request.app.state.destinations,value)
 
     @app.put("/api/connections/{connection_id}")
     async def connection_update(connection_id: str, value: DestinationUpdate, request: Request):
