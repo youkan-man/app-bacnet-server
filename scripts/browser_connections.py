@@ -1,6 +1,7 @@
 """Real LAN HTTP + two independent BACnet devices; no browser/network mocks."""
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
@@ -10,7 +11,7 @@ import time
 import urllib.request
 
 from playwright.sync_api import sync_playwright,expect
-from browser_helpers import go, select_target
+from browser_helpers import go, select_target, toggle_theme
 from workbench.models import default_profile
 from workbench.networking import interfaces
 
@@ -22,6 +23,16 @@ def shot(page,name):
     page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path=str(ARTIFACTS/(name+".png")),full_page=True)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),name
+
+def button_contrast(locator):
+    colors=locator.evaluate("e=>{const s=getComputedStyle(e);return [s.color,s.backgroundColor]}")
+    def luminance(css):
+        channels=[float(value)/255 for value in re.findall(r"[\d.]+",css)[:3]]
+        assert len(channels)==3,css
+        linear=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
+        return sum(v*w for v,w in zip(linear,(.2126,.7152,.0722)))
+    light,dark=sorted(map(luminance,colors),reverse=True)
+    return (light+.05)/(dark+.05)
 
 def main():
     processes=[];logs=[]
@@ -145,7 +156,14 @@ def main():
                 assert not mutations,mutations
                 page.locator('#networkUDPPort').fill(str(udp[3]))
                 page.locator('#destinationName').fill('')
+                expect(page.locator('#networkApply')).to_be_enabled()
+                page.locator('#networkApply').hover()
+                assert button_contrast(page.locator('#networkApply'))>=4.5
                 shot(page,'connections-copy-desktop')
+                toggle_theme(page);page.locator('#networkApply').hover()
+                assert button_contrast(page.locator('#networkApply'))>=4.5
+                shot(page,'connections-copy-dark-desktop')
+                toggle_theme(page)
                 with page.expect_response(lambda r:r.url.endswith('/api/connections/apply')) as copied:
                     page.locator('#networkApply').click()
                 assert copied.value.status==200,copied.value.text()
@@ -158,7 +176,7 @@ def main():
                 assert not errors,errors
                 (ARTIFACTS/"connections-browser-results.json").write_text(json.dumps({
                     "status":"passed","http_host":lan,"http_bind":"0.0.0.0","targets":2,"transport":"actual UDP",
-                    "rebind_without_http_restart":True,"failed_bind_rollback":True,"nic_autofill_and_draft_restore":True,"split_fields":True,"refresh_preserves_edits":True,"copy_and_optional_name":True,"client_side_port_validation":True,"screenshots":6,"browser_errors":errors,
+                    "rebind_without_http_restart":True,"failed_bind_rollback":True,"nic_autofill_and_draft_restore":True,"split_fields":True,"refresh_preserves_edits":True,"copy_and_optional_name":True,"client_side_port_validation":True,"primary_hover_contrast":True,"screenshots":7,"browser_errors":errors,
                 },indent=2))
                 print("Dynamic connections browser passed: LAN HTTP, DNS, two real targets, hot rebind and rollback.")
                 browser.close()

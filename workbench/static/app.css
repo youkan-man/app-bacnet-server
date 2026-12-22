@@ -79,3 +79,5 @@ main{min-width:0;padding:24px 28px 40px}.page-heading{position:static;display:fl
 .interface-control{display:flex;flex-direction:column;gap:6px;min-width:0}.input-action{display:flex;gap:6px;min-width:0}.input-action select{flex:1;min-width:0}.input-action button{flex:0 0 auto;white-space:nowrap}
 @media(max-width:1360px){.connection-common{grid-template-columns:repeat(6,minmax(0,1fr))}.connection-common>label:first-child{grid-column:span 2}.connection-common>#interfaceField{grid-column:span 4}.connection-common>#networkHostField{grid-column:span 3}.connection-common>#networkPrefixField{grid-column:span 1}.connection-common>#networkUDPPortField,.connection-common>#networkAddressField{grid-column:span 2}}
 @media(max-width:760px){.connection-common{grid-template-columns:repeat(2,minmax(0,1fr))}.connection-common>label:first-child,.connection-common>#interfaceField,.connection-common>#networkHostField,.connection-common>#networkAddressField{grid-column:1/-1}.connection-common>#networkPrefixField,.connection-common>#networkUDPPortField{grid-column:span 1}}
+
+button.primary:hover:not(:disabled){background:var(--accent);filter:brightness(.94)}
