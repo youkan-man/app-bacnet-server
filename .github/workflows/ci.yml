@@ -39,6 +39,9 @@ jobs:
           node --check workbench/static/operations.js
           node --check workbench/static/mstp.js
           node --check workbench/static/connections.js
+          node --check workbench/static/context.js
+          node --check workbench/static/hosting.js
+          node --check workbench/static/drafts.js
           node scripts/test_value_formats.cjs
           node scripts/test_snapshot_transport.cjs
           .venv/bin/pip check
@@ -55,6 +58,7 @@ jobs:
           .venv/bin/python scripts/browser_operations.py
           .venv/bin/python scripts/browser_mstp.py
           .venv/bin/python scripts/browser_connections.py
+          .venv/bin/python scripts/browser_hosting.py
       - name: Container build and isolated startup
         run: |
           docker build -t bacnet-workbench:test .

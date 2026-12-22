@@ -23,7 +23,7 @@ function addException(value={date:"",priority:1,transitions:[]}){
 $("exceptionAdd").addEventListener("click",()=>addException());
 $("exceptionRows").addEventListener("click",event=>{const button=event.target.closest("[data-remove-exception]");if(button)button.closest(".exception-row").remove();});
 function plannerKind(){return $("plannerKind").value;}
-function plannerReference(){return {address:$("plannerAddress").value.trim(),object_id:plannerKind()+","+Number($("plannerInstance").value)};}
+function plannerReference(){return {address:targetAddress(),object_id:plannerKind()+","+Number($("plannerInstance").value)};}
 function plannerDefinition(){
   const basic={instance:Number($("plannerInstance").value),name:$("plannerName").value};
   if(plannerKind()==="calendar")return {...basic,dates:lines($("calendarDates").value),ranges:lines($("calendarRanges").value).map(line=>{
@@ -110,22 +110,21 @@ $("plannerSave").addEventListener("click",()=>perform($("plannerSave"),"保存�
   const profile=JSON.parse($("profileEditor").value),definition=plannerDefinition(),key=plannerKind()+"s";
   profile[key]=(profile[key]||[]).filter(item=>item.instance!==definition.instance);profile[key].push(definition);
   await api("/api/profile/validate","POST",profile);
-  if(!await confirmOperation("構成を保存",{object:plannerReference().object_id,definition},"保存"))return;
-  const result=await api("/api/profile","PUT",{profile,expected_revision:state.revision,confirm:"SAVE"});
+  const result=await api("/api/profile","PUT",{profile,expected_revision:state.draftRevision??state.revision,confirm:"SAVE"});
   state.profile=result.profile;state.revision=result.revision;profileText(result.profile);$("profileRevision").textContent="Revision "+result.revision;
+  forgetDraft("planner");forgetDraft("profile");state.draftRevision=null;
   notice("定義を保存しました。通信開始時に反映されます。");
 }));
 $("plannerForm").addEventListener("submit",event=>{
-  event.preventDefault();perform($("plannerWrite"),"確認中…",async()=>{
+  event.preventDefault();perform($("plannerWrite"),"送信中…",async()=>{
     if(operations.plannerUnsupported)throw new Error("未対応パターンを含む取得結果は、このフォームから上書きできません。");
     const request={...plannerReference(),definition:plannerDefinition(),confirm:"WRITE"};
-    if(!await confirmOperation("Schedule / Calendar 書込み",request,"書込み"))return;
     const result=await api("/api/"+plannerKind()+"/write","POST",request);
     $("plannerResult").textContent=JSON.stringify(result,null,2);notice("機器から書込みの応答を受信しました。");
   });
 });
 async function alarmRead(next=false){
-  const response=await api("/api/alarms/read","POST",{address:$("alarmAddress").value.trim(),after:next?operations.alarmCursor:null});
+  const response=await api("/api/alarms/read","POST",{address:targetAddress(),after:next?operations.alarmCursor:null});
   operations.alarms=response.items;operations.alarmCursor=response.cursor;$("alarmNext").disabled=!response.more_events;
   const rows=[];
   for(const item of response.items){
@@ -148,11 +147,10 @@ $("alarmForm").addEventListener("submit",event=>{event.preventDefault();perform(
 $("alarmNext").addEventListener("click",()=>perform($("alarmNext"),"取得中…",()=>alarmRead(true)));
 $("alarmRows").addEventListener("click",event=>{
   const button=event.target.closest("[data-alarm]");if(!button)return;
-  perform(button,"確認中…",async()=>{
+  perform(button,"送信中…",async()=>{
     const item=operations.alarms.find(row=>row["object-identifier"]===button.dataset.alarm),index=Number(button.dataset.transition);
-    const request={address:$("alarmAddress").value.trim(),object_id:button.dataset.alarm,state:button.closest("tr").querySelector("select").value,
+    const request={address:targetAddress(),object_id:button.dataset.alarm,state:button.closest("tr").querySelector("select").value,
       timestamp:item["event-timestamps"][index],source:$("alarmSource").value,process_id:1,confirm:"ACKNOWLEDGE"};
-    if(!await confirmOperation("アラーム遷移の確認",request,"確認通知"))return;
     await api("/api/alarms/ack","POST",request);await alarmRead();notice("指定したイベント時刻の確認が受理されました。");
   });
 });
@@ -161,7 +159,7 @@ $("historyMode").addEventListener("change",()=>{
 });
 async function readHistory(){
   const mode=$("historyMode").value,dateValue=$("historyDate").value.split("T");
-  const request={address:$("historyAddress").value.trim(),object_id:$("historyObject").value.trim(),mode,
+  const request={address:targetAddress(),object_id:$("historyObject").value.trim(),mode,
     first:Number($("historyFirst").value),count:Number($("historyCount").value)};
   if(mode==="time"){request.date=dateValue[0];request.time=dateValue[1];}
   const result=await api("/api/trend/read","POST",request);operations.history=result;
@@ -178,7 +176,7 @@ $("historyNext").addEventListener("click",()=>perform($("historyNext"),"取得�
 }));
 $("historyExport").addEventListener("click",()=>download("bacnet-trend.json",operations.history||{}));
 async function readFile(){
-  const result=await api("/api/files/read","POST",{address:$("fileAddress").value.trim(),object_id:$("fileObject").value.trim(),mode:$("fileMode").value,start:Number($("fileStart").value),count:Number($("fileCount").value)});
+  const result=await api("/api/files/read","POST",{address:targetAddress(),object_id:$("fileObject").value.trim(),mode:$("fileMode").value,start:Number($("fileStart").value),count:Number($("fileCount").value)});
   operations.file=result;$("fileSummary").textContent="開始 "+result.start+" / "+result.count+"バイト・件 / "+(result.eof?"EOF":"続きあり");
   $("fileResult").textContent=result.text??JSON.stringify(result.records_hex,null,2);$("fileNext").disabled=result.eof;
 }
@@ -188,11 +186,10 @@ $("fileNext").addEventListener("click",()=>perform($("fileNext"),"取得中…",
 }));
 $("fileExport").addEventListener("click",()=>download("bacnet-file-result.json",operations.file||{}));
 $("fileWriteForm").addEventListener("submit",event=>{
-  event.preventDefault();perform($("fileWrite"),"確認中…",async()=>{
+  event.preventDefault();perform($("fileWrite"),"送信中…",async()=>{
     const value=$("fileWriteData").value,hex=$("fileEncoding").value==="hex"?value.replace(/\s/g,""):[...new TextEncoder().encode(value)].map(b=>b.toString(16).padStart(2,"0")).join("");
     if(hex.length>8192)throw new Error("1回の書込みは4096バイト以下にしてください。");
-    const request={address:$("fileAddress").value.trim(),object_id:$("fileObject").value.trim(),start:Number($("fileWriteStart").value),data_hex:hex,confirm:"WRITE"};
-    if(!await confirmOperation("AtomicWriteFile",{address:request.address,object:request.object_id,start:request.start,bytes:hex.length/2},"書込み"))return;
+    const request={address:targetAddress(),object_id:$("fileObject").value.trim(),start:Number($("fileWriteStart").value),data_hex:hex,confirm:"WRITE"};
     await api("/api/files/write","POST",request);notice("ファイル書込みが受理されました。");await readFile();
   });
 });
@@ -217,11 +214,10 @@ $("snapshotFile").addEventListener("change",async()=>{
     notice("復元ファイルを読み込みました: "+file.name);
   }catch(error){if(generation===operations.snapshotGeneration){operations.snapshot=null;notice(error.message,true);}}
 });
-$("snapshotRestore").addEventListener("click",()=>perform($("snapshotRestore"),"確認中…",async()=>{
+$("snapshotRestore").addEventListener("click",()=>perform($("snapshotRestore"),"送信中…",async()=>{
   const snapshot=operations.snapshot;
   if(!snapshot)throw new Error("復元するファイルを選択し、読込み完了を確認してください。");
   if(state.status.phase==="running")throw new Error("復元前に通信を停止してください。");
-  if(!await confirmOperation("保存データを復元",{sha256:snapshot.sha256,replace:"設定・ファイル・トレンドを置き換えます。監査履歴・認証情報は置き換えません。"},"復元"))return;
   const latest=await api("/api/profile");
   const body=new Blob([BACnetSnapshotTransport.restoreBody(snapshot.source,latest.revision)],{type:"application/json"});
   const result=await api("/api/backup/restore","POST",body);
@@ -236,14 +232,9 @@ $("certificateCsr").addEventListener("click",()=>perform($("certificateCsr"),"�
   const result=await api("/api/certificates/csr","POST",{});$("certificateRequest").value=result.csr_pem;await certificateMetadata();notice("CSRを作成しました。秘密鍵はサーバーから出力されません。");
 }));
 $("certificateForm").addEventListener("submit",event=>{
-  event.preventDefault();perform($("certificateActivate"),"確認中…",async()=>{
-    if(!await confirmOperation("運用証明書を切替","保留中CSRの鍵と一致する署名済み証明書を有効化します。通信停止中のみ実行できます。","有効化"))return;
+  event.preventDefault();perform($("certificateActivate"),"送信中…",async()=>{
     await api("/api/certificates/activate","POST",{certificate_pem:$("certificatePem").value,issuers_pem:$("certificateIssuers").value,confirm:"ACTIVATE"});
     await certificateMetadata();notice("証明書を有効化しました。");
   });
 });
-document.addEventListener("workbench-ready",()=>{
-  const address=state.status.role==="server"?state.status.network.address.replace(/\/\d+(?=:|$)/,""):"127.0.0.1:47808";
-  for(const id of ["alarmAddress","plannerAddress","historyAddress","fileAddress"])$(id).value=address;
-  $("alarmSource").value="Workbench";
-});
+document.addEventListener("workbench-ready",()=>{$("alarmSource").value="Workbench";});

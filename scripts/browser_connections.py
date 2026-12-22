@@ -17,9 +17,6 @@ ARTIFACTS=Path("artifacts");ARTIFACTS.mkdir(exist_ok=True)
 def port(kind=socket.SOCK_STREAM):
     with socket.socket(socket.AF_INET,kind) as s:
         s.bind(("127.0.0.1",0));return s.getsockname()[1]
-def confirm(page):
-    expect(page.locator("#confirmDialog")).to_be_visible()
-    page.locator("#confirmCheck").check();page.locator("#confirmAccept").click()
 def shot(page,name):
     page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path=str(ARTIFACTS/(name+".png")),full_page=True)
@@ -64,7 +61,7 @@ def main():
                 shot(page,"connections-destinations-desktop")
                 for i,name in enumerate(("本館","別棟")):
                     page.locator("#destinationRows tr").filter(has_text=name).get_by_role("button",name="使用",exact=True).click()
-                    expect(page.locator("#noticeText")).to_contain_text("切り替え")
+                    expect(page.locator("#noticeText")).to_contain_text("接続先:")
                     page.locator('[data-view="objects"]').click()
                     page.locator("#browseButton").click()
                     expect(page.locator("#objectRows")).to_contain_text(str(21.25+i*10))
@@ -72,20 +69,18 @@ def main():
                 original_origin=page.url.split("#")[0]
                 page.locator("#networkAddress").fill(f"127.0.0.2:{udp[3]}")
                 page.locator("#networkTimeout").fill("0.5")
-                page.locator("#networkApply").click()
                 with page.expect_response(lambda r:r.url.endswith("/api/network") and r.request.method=="PUT") as changed:
-                    confirm(page)
+                    page.locator("#networkApply").click()
                 assert changed.value.status==200,changed.value.text()
                 expect(page.locator("#noticeText")).to_contain_text("Web公開先は変更していません")
                 assert page.url.split("#")[0]==original_origin
                 shot(page,"connections-rebind-desktop")
                 page.locator("#networkAddress").fill(f"198.51.100.254:{udp[3]}")
-                page.locator("#networkApply").click()
                 with page.expect_response(lambda r:r.url.endswith("/api/network") and r.request.method=="PUT") as failed:
-                    confirm(page)
+                    page.locator("#networkApply").click()
                 assert failed.value.status==422
                 expect(page.locator("#noticeText")).to_contain_text("restored")
-                page.locator("#networkReload").click();confirm(page)
+                page.locator("#networkReload").click()
                 expect(page.locator("#networkAddress")).to_have_value(f"127.0.0.2:{udp[3]}")
                 page.locator("#destinationRows tr").filter(has_text="別棟").get_by_role("button",name="使用",exact=True).click()
                 page.locator('[data-view="objects"]').click();page.locator("#browseButton").click()

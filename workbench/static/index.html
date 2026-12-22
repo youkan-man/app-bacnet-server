@@ -1,377 +1,381 @@
-<!doctype html>
-<html lang="ja" data-theme="dark">
+<!DOCTYPE html>
+
+<html data-theme="light" lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
-  <title>BACnet Workbench</title>
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/app.js" defer></script>
-  <script src="/static/mstp.js" defer></script>
-  <script src="/static/connections.js" defer></script>
-  <script src="/static/value_formats.js" defer></script>
-  <script src="/static/snapshot_transport.js" defer></script>
-  <script src="/static/operations.js" defer></script>
-</head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="dark light" name="color-scheme"/>
+<title>BACnet Workbench</title>
+<link href="/static/app.css" rel="stylesheet"/>
+<script defer="" src="/static/app.js"></script>
+<script defer="" src="/static/mstp.js"></script>
+<script defer="" src="/static/connections.js"></script>
+<script defer="" src="/static/value_formats.js"></script>
+<script defer="" src="/static/snapshot_transport.js"></script>
+<script defer="" src="/static/operations.js"></script>
+<script defer="" src="/static/context.js"></script><script defer="" src="/static/hosting.js"></script><script defer="" src="/static/drafts.js"></script></head>
 <body>
 <a class="skip" href="#main">操作画面へ</a>
-<div class="shell" id="workspace">
-  <aside class="sidebar" aria-label="メインナビゲーション">
-    <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7h22v18H5zM5 13h22M12 13v12M20 13v12"/></svg>
-      <span>BACnet<br> Workbench</span>
-    </div>
-    <span id="role" class="role">接続確認中</span>
-    <nav id="navigation">
-      <button data-view="connections"><span aria-hidden="true">⇄</span>接続・ネットワーク</button>
-      <button data-view="devices"><span aria-hidden="true">◉</span>デバイス</button>
-      <button data-view="objects"><span aria-hidden="true">▦</span>オブジェクト</button>
-      <button data-view="subscriptions"><span aria-hidden="true">∿</span>COV監視</button>
-      <button data-view="alarms"><span aria-hidden="true">△</span>アラーム</button>
-      <button data-view="planner"><span aria-hidden="true">▣</span>スケジュール</button>
-      <button data-view="history"><span aria-hidden="true">⌁</span>トレンドログ</button>
-      <button data-view="files"><span aria-hidden="true">▱</span>ファイル</button>
-      <button data-view="services"><span aria-hidden="true">⇄</span>サービス実行</button>
-      <button data-view="profile"><span aria-hidden="true">⚙</span>プロファイル</button>
-      <button data-view="catalog"><span aria-hidden="true">▤</span>機能カタログ</button>
-      <button data-view="security"><span aria-hidden="true">◇</span>証明書・保全</button>
-      <button data-view="events"><span aria-hidden="true">≡</span>操作・通知履歴</button>
-    </nav>
-    <button id="themeToggle" class="theme">ライト表示へ</button>
-  </aside>
+<div class="shell" data-loading="true" id="workspace">
+<aside aria-label="メインナビゲーション" class="sidebar">
+<div class="brand">
+<svg aria-hidden="true" viewbox="0 0 32 32"><path d="M5 7h22v18H5zM5 13h22M12 13v12M20 13v12"></path></svg>
+<span>BACnet</span>
+</div>
+<span class="role" id="role">WORKBENCH</span>
+<nav id="navigation"><button data-app="server" data-view="hosting"><span aria-hidden="true">▦</span>ホストデバイス</button>
+<button data-view="connections"><span aria-hidden="true">⇄</span>接続・ネットワーク</button>
+<button data-app="client" data-view="devices"><span aria-hidden="true">◉</span>デバイス探索</button>
+<button data-view="objects"><span aria-hidden="true">▦</span>オブジェクト</button>
+<button data-app="client" data-view="subscriptions"><span aria-hidden="true">∿</span>COV監視</button>
+<button data-view="alarms"><span aria-hidden="true">△</span>アラーム</button>
+<button data-view="planner"><span aria-hidden="true">▣</span>スケジュール</button>
+<button data-view="history"><span aria-hidden="true">⌁</span>トレンドログ</button>
+<button data-view="files"><span aria-hidden="true">▱</span>ファイル</button>
+<button data-app="client" data-view="services"><span aria-hidden="true">⇄</span>サービス実行</button>
+<button data-nav-group="settings" data-view="profile"><span aria-hidden="true">⚙</span>詳細設定</button>
+<button data-nav-group="settings" data-view="catalog"><span aria-hidden="true">▤</span>機能カタログ</button>
+<button data-nav-group="settings" data-view="security"><span aria-hidden="true">◇</span>証明書・保全</button>
+<button data-nav-group="settings" data-view="events"><span aria-hidden="true">≡</span>操作・通知履歴</button>
+</nav>
+<button class="theme" id="themeToggle">表示テーマ</button>
+</aside>
+<main id="main" tabindex="-1">
+<header class="topbar">
+<h1 id="pageTitle">デバイス</h1>
+<div class="actions">
+<span class="badge" id="wireMode"></span><span class="badge" id="phase">接続確認中</span>
+<button id="armToggle">書込ロック解除</button>
+<button class="primary" id="runtimeToggle">通信を開始</button>
+</div>
+</header><div class="contextbar" id="contextbar">
+<label id="targetContextLabel">接続先<select aria-label="共通のBACnet接続先" id="activeTarget"><option value="">未選択</option></select></label>
+<label hidden="" id="hostContextLabel">操作対象デバイス<select aria-label="管理するホストデバイス" id="activeHost"></select></label>
+<div class="context-endpoint"><span id="contextName">接続先を選択</span><code id="contextEndpoint">—</code></div>
+<span class="badge" id="contextTransport"></span>
+</div>
+<div aria-label="通信状態" class="statusline">
+<span>Device <strong id="localInstance">—</strong></span>
+<span>Bind <strong id="localAddress">—</strong></span>
+<span>要求 <strong id="requestCount">0</strong></span>
+<span>失敗 <strong id="failureCount">0</strong></span>
+<span>COV通知 <strong id="notificationCount">0</strong></span>
+</div>
+<div aria-live="polite" class="notice" hidden="" id="notice" role="status">
+<span id="noticeText"></span><button aria-label="通知を閉じる" id="noticeClose">×</button>
+</div>
+<section class="view" hidden="" id="view-hosting">
+<div class="summaryline"><span><strong id="hostTotal">0</strong> デバイス</span><span><strong id="hostRunning">0</strong> 公開中</span><span><strong id="hostPoints">0</strong> オブジェクト</span><span class="error-text" id="hostProblems"></span><button class="quiet" id="hostReload">更新</button><button class="primary" id="hostNew">デバイスを作成</button></div>
+<form class="panel editor-panel" hidden="" id="hostCreateForm"><div class="tablebar"><h2>新しいBACnetデバイス</h2><button class="quiet" id="hostCreateClose" type="button">閉じる</button></div>
+<div class="toolbar"><label class="grow">デバイス名<input id="hostCreateName" maxlength="128" placeholder="AHU-01" required=""/></label><label>Device ID<input id="hostCreateInstance" max="4194302" min="0" required="" type="number"/></label><label class="check"><input id="hostCreateAuto" type="checkbox"/>アプリ起動時に公開</label><button class="primary" id="hostCreateSubmit">作成</button></div>
+<div class="field-status" id="hostCreateNetwork"></div>
+</form>
+<div class="tablebar"><input aria-label="ホストデバイスを絞込" id="hostFilter" placeholder="デバイス名・IDで絞込" type="search"/><span class="count" id="hostCount"></span></div>
+<div class="tablewrap panel"><table><thead><tr><th>デバイス</th><th>Device ID</th><th>公開状態</th><th>BACnet公開先</th><th>オブジェクト</th><th>起動時</th><th>操作</th></tr></thead><tbody id="hostRows"></tbody></table></div>
+<form class="panel editor-panel" hidden="" id="hostEditForm"><div class="tablebar"><h2 id="hostEditTitle">デバイス設定</h2><button class="quiet" id="hostEditClose" type="button">閉じる</button></div><div class="toolbar"><label class="grow">名前<input id="hostEditName" maxlength="128" required=""/></label><label>Device ID<input id="hostEditInstance" max="4194302" min="0" required="" type="number"/></label><label class="grow">説明<input id="hostEditDescription" maxlength="1024"/></label></div><div class="toolbar"><label class="check"><input id="hostEditAccept" type="checkbox"/>BACnetからの書込みを受け付ける</label><label class="check"><input id="hostEditAuto" type="checkbox"/>アプリ起動時に公開</label><button class="primary" id="hostEditSave">設定を保存</button></div><div class="field-status" id="hostEditState"></div></form>
+</section><section class="view" hidden="" id="view-connections">
+<div class="toolbar panel">
+<span>Web公開 <strong id="httpBind">—</strong></span>
+<span>ブラウザーURL <strong id="httpOrigin">—</strong></span>
+<button id="networkReload">再取得</button>
+</div>
+<div class="tablebar"><h2>BACnet側の通信設定</h2><span class="count" id="networkRevision"></span></div>
+<form class="panel" id="networkForm">
+<div class="toolbar">
+<label>通信方式<select id="networkTransport"><option value="ipv4">BACnet/IP IPv4</option><option value="ipv6">BACnet/IP IPv6</option><option value="sc">BACnet/SC</option><option value="mstp">MS/TP</option></select></label>
+<label class="grow">アプリホスト側のインターフェース<select id="networkInterface"><option value="manual">手入力</option></select></label>
+<label class="grow"><span id="bindLabel">ローカルIPv4/プレフィックス:UDPポート</span><input id="networkAddress" required="" spellcheck="false"/></label>
+<label>Network番号<input id="networkNumber" max="65534" min="0" type="number" value="0"/></label>
+<label>タイムアウト（秒）<input id="networkTimeout" max="30" min="0.5" step="0.5" type="number" value="5"/></label>
+</div>
+<div class="toolbar" id="ipNetworkFields">
+<label class="check"><input id="networkBroadcast" type="checkbox"/>ブロードキャスト探索を許可</label>
+<label>IPモード<select id="networkMode"><option value="normal">通常</option><option value="foreign">Foreign Device</option><option value="bbmd">BBMD</option></select></label>
+<label class="grow">BBMD接続先<input id="networkBBMD" placeholder="192.168.20.5:47808" spellcheck="false"/></label>
+<label>登録期間（秒）<input id="networkTTL" max="3600" min="30" type="number" value="60"/></label>
+<label class="grow">BBMDピア（カンマ区切り）<input id="networkPeers" spellcheck="false"/></label>
+</div>
+<div class="toolbar" hidden="" id="scNetworkFields">
+<label class="grow">主WSSハブ<input id="networkHub" placeholder="wss://192.168.20.5:47811" spellcheck="false"/></label>
+<label class="grow">予備WSSハブ<input id="networkFailover" spellcheck="false"/></label>
+<label class="grow">Device UUID<input id="networkUUID" spellcheck="false"/></label>
+</div>
+<div class="toolbar" hidden="" id="serialNetworkFields">
+<label class="grow">シリアルデバイス<input id="networkSerial" spellcheck="false" value="/dev/bacnet-mstp"/></label>
+<label>通信速度<select id="networkBaud"><option>9600</option><option>19200</option><option selected="">38400</option><option>57600</option><option>115200</option></select></label>
+<label>最大マスターMAC<input id="networkMaster" max="127" min="0" type="number" value="127"/></label>
+<label>最大情報フレーム<input id="networkFrames" max="255" min="1" type="number" value="1"/></label>
+</div>
+<div class="toolbar">
+<label class="check"><input id="networkRestrict" type="checkbox"/>宛先CIDRを制限する</label>
+<label class="grow">許可CIDR（空欄は制限なし）<input disabled="" id="networkCIDRs" spellcheck="false"/></label>
+<label class="check"><input checked="" id="networkStart" type="checkbox"/>適用後にBACnet通信を開始</label>
+<button class="primary" id="networkApply">通信設定を適用</button>
+</div>
+</form>
+<div class="tablebar" data-app="client"><h2>保存した接続先</h2><button id="destinationReload">一覧を更新</button></div>
+<form class="toolbar panel" data-app="client" id="destinationForm">
+<label class="grow">名前<input id="destinationName" maxlength="128" required=""/></label>
+<label>方式<select id="destinationTransport"><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option><option value="sc">SC</option><option value="mstp">MS/TP</option></select></label>
+<label class="grow">接続先アドレス・DNS名／MAC<input id="destinationAddress" maxlength="256" placeholder="192.168.20.30:47808" required="" spellcheck="false"/></label>
+<label>Device ID（任意）<input id="destinationInstance" max="4194302" min="0" type="number"/></label>
+<button class="primary" id="destinationSave">接続先を保存</button><button id="destinationNew" type="button">入力をクリア</button>
+</form>
+<div class="tablewrap panel" data-app="client"><table><thead><tr><th>名前</th><th>方式</th><th>接続先</th><th>Device ID</th><th>操作</th></tr></thead><tbody id="destinationRows"></tbody></table><p class="empty" id="destinationsEmpty">接続先は未登録です。上のフォームから追加してください。</p></div>
+</section>
+<section class="view" id="view-devices">
+<form class="toolbar panel" id="discoveryForm"><label>探索範囲<select id="discoveryScope"><option value="selected">選択中の接続先</option><option value="broadcast">接続中のネットワーク</option></select></label>
 
-  <main id="main" tabindex="-1">
-    <header class="topbar">
-      <h1 id="pageTitle">デバイス</h1>
-      <div class="actions">
-        <span id="wireMode" class="badge"></span><span id="phase" class="badge">接続確認中</span>
-        <button id="armToggle">書込ロック解除</button>
-        <button id="runtimeToggle" class="primary">通信を開始</button>
-      </div>
-    </header>
-    <div class="statusline" aria-label="通信状態">
-      <span>Device <strong id="localInstance">—</strong></span>
-      <span>Bind <strong id="localAddress">—</strong></span>
-      <span>要求 <strong id="requestCount">0</strong></span>
-      <span>失敗 <strong id="failureCount">0</strong></span>
-      <span>COV通知 <strong id="notificationCount">0</strong></span>
-    </div>
-    <div id="notice" class="notice" role="status" aria-live="polite" hidden>
-      <span id="noticeText"></span><button id="noticeClose" aria-label="通知を閉じる">×</button>
-    </div>
+<label>Device下限<input id="discoveryLow" inputmode="numeric" max="4194302" min="0" type="number"/></label>
+<label>Device上限<input id="discoveryHigh" inputmode="numeric" max="4194302" min="0" type="number"/></label>
+<button class="primary" data-needs-runtime="" id="discoverButton">探索</button>
+</form>
+<div class="tablebar"><h2>検出デバイス</h2><span class="count" id="deviceCount">0台</span></div>
+<div class="tablewrap panel">
+<table><thead><tr><th>Device ID</th><th>アドレス</th><th>Vendor ID</th><th>最大APDU</th><th>分割転送</th><th>操作</th></tr></thead><tbody id="deviceRows"></tbody></table>
+<p class="empty" id="devicesEmpty">探索結果はありません。</p>
+</div>
+</section>
+<section class="view" hidden="" id="view-objects">
+<form class="toolbar panel" id="browseForm">
 
-        <section id="view-connections" class="view" hidden>
-      <div class="toolbar panel">
-        <span>Web公開 <strong id="httpBind">—</strong></span>
-        <span>ブラウザーURL <strong id="httpOrigin">—</strong></span>
-        <button id="networkReload">通信設定・インターフェースを再取得</button>
-      </div>
-      <div class="tablebar"><h2>BACnet側の通信設定</h2><span id="networkRevision" class="count"></span></div>
-      <form id="networkForm" class="panel">
-        <div class="toolbar">
-          <label>通信方式<select id="networkTransport"><option value="ipv4">BACnet/IP IPv4</option><option value="ipv6">BACnet/IP IPv6</option><option value="sc">BACnet/SC</option><option value="mstp">MS/TP</option></select></label>
-          <label class="grow">アプリホスト側のインターフェース<select id="networkInterface"><option value="manual">手入力</option></select></label>
-          <label class="grow"><span id="bindLabel">ローカルIPv4/プレフィックス:UDPポート</span><input id="networkAddress" required spellcheck="false"></label>
-          <label>Network番号<input id="networkNumber" type="number" min="0" max="65534" value="0"></label>
-          <label>タイムアウト（秒）<input id="networkTimeout" type="number" min="0.5" max="30" step="0.5" value="5"></label>
-        </div>
-        <div id="ipNetworkFields" class="toolbar">
-          <label class="check"><input id="networkBroadcast" type="checkbox">ブロードキャスト探索を許可</label>
-          <label>IPモード<select id="networkMode"><option value="normal">通常</option><option value="foreign">Foreign Device</option><option value="bbmd">BBMD</option></select></label>
-          <label class="grow">BBMD接続先<input id="networkBBMD" placeholder="192.168.20.5:47808" spellcheck="false"></label>
-          <label>登録期間（秒）<input id="networkTTL" type="number" min="30" max="3600" value="60"></label>
-          <label class="grow">BBMDピア（カンマ区切り）<input id="networkPeers" spellcheck="false"></label>
-        </div>
-        <div id="scNetworkFields" class="toolbar" hidden>
-          <label class="grow">主WSSハブ<input id="networkHub" placeholder="wss://192.168.20.5:47811" spellcheck="false"></label>
-          <label class="grow">予備WSSハブ<input id="networkFailover" spellcheck="false"></label>
-          <label class="grow">Device UUID<input id="networkUUID" spellcheck="false"></label>
-        </div>
-        <div id="serialNetworkFields" class="toolbar" hidden>
-          <label class="grow">シリアルデバイス<input id="networkSerial" value="/dev/bacnet-mstp" spellcheck="false"></label>
-          <label>通信速度<select id="networkBaud"><option>9600</option><option>19200</option><option selected>38400</option><option>57600</option><option>115200</option></select></label>
-          <label>最大マスターMAC<input id="networkMaster" type="number" min="0" max="127" value="127"></label>
-          <label>最大情報フレーム<input id="networkFrames" type="number" min="1" max="255" value="1"></label>
-        </div>
-        <div class="toolbar">
-          <label class="check"><input id="networkRestrict" type="checkbox">宛先CIDRを制限する</label>
-          <label class="grow">許可CIDR（空欄は制限なし）<input id="networkCIDRs" spellcheck="false" disabled></label>
-          <label class="check"><input id="networkStart" type="checkbox" checked>適用後にBACnet通信を開始</label>
-          <button id="networkApply" class="primary">通信設定を適用</button>
-        </div>
-      </form>
-      <div class="tablebar"><h2>保存した接続先</h2><button id="destinationReload">一覧を更新</button></div>
-      <form id="destinationForm" class="toolbar panel">
-        <label class="grow">名前<input id="destinationName" required maxlength="128"></label>
-        <label>方式<select id="destinationTransport"><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option><option value="sc">SC</option><option value="mstp">MS/TP</option></select></label>
-        <label class="grow">接続先アドレス・DNS名／MAC<input id="destinationAddress" required maxlength="256" spellcheck="false" placeholder="192.168.20.30:47808"></label>
-        <label>Device ID（任意）<input id="destinationInstance" type="number" min="0" max="4194302"></label>
-        <button id="destinationSave" class="primary">接続先を保存</button><button id="destinationNew" type="button">新規</button>
-      </form>
-      <div class="tablewrap panel"><table><thead><tr><th>名前</th><th>方式</th><th>接続先</th><th>Device ID</th><th>操作</th></tr></thead><tbody id="destinationRows"></tbody></table><p id="destinationsEmpty" class="empty">保存した接続先はありません。アドレスの直接入力でも操作できます。</p></div>
-    </section>
 
-    <section id="view-devices" class="view">
-      <form id="discoveryForm" class="toolbar panel">
-        <label class="grow">探索先アドレス／VMAC<input id="discoveryAddress" value="127.0.0.1:47808" required spellcheck="false"></label>
-        <label>Device下限<input id="discoveryLow" type="number" min="0" max="4194302" inputmode="numeric"></label>
-        <label>Device上限<input id="discoveryHigh" type="number" min="0" max="4194302" inputmode="numeric"></label>
-        <button id="discoverButton" class="primary" data-needs-runtime>探索</button>
-      </form>
-      <div class="tablebar"><h2>検出デバイス</h2><span id="deviceCount" class="count">0台</span></div>
-      <div class="tablewrap panel">
-        <table><thead><tr><th>Device ID</th><th>アドレス</th><th>Vendor ID</th><th>最大APDU</th><th>分割転送</th><th>操作</th></tr></thead><tbody id="deviceRows"></tbody></table>
-        <p id="devicesEmpty" class="empty">探索結果はありません。</p>
-      </div>
-    </section>
 
-    <section id="view-objects" class="view" hidden>
-      <form id="browseForm" class="toolbar panel">
-        <label>対象<select id="objectSource"><option value="remote">リモート</option><option value="local">ローカル</option></select></label>
-        <label class="grow">アドレス<input id="browseAddress" value="127.0.0.1:47808" spellcheck="false"></label>
-        <label>Device ID<input id="browseInstance" value="100001" type="number" min="0" max="4194302"></label>
-        <button id="browseButton" data-needs-runtime>一覧を取得</button>
-      </form>
-      <div class="tablebar">
-        <input id="objectFilter" type="search" placeholder="オブジェクト名・識別子で絞込" aria-label="オブジェクトを絞り込む">
-        <span id="objectCount" class="count">0件</span>
-        <button id="objectPrev" aria-label="前のオブジェクトページ">前へ</button><button id="objectNext" aria-label="次のオブジェクトページ">次へ</button>
-      </div>
-      <div id="objectLayout" class="object-layout">
-        <div class="tablewrap panel">
-          <table><thead><tr><th>識別子</th><th>オブジェクト名</th><th>現在値</th><th>単位</th><th>操作</th></tr></thead><tbody id="objectRows"></tbody></table>
-          <p id="objectsEmpty" class="empty">オブジェクトを取得してください。</p>
-        </div>
-        <aside id="inspector" class="inspector panel" aria-label="選択オブジェクトの詳細" hidden>
-          <div class="tablebar"><h2 id="selectedName">プロパティ</h2><button id="inspectorClose" aria-label="詳細を閉じる">×</button></div>
-          <p id="selectedObject" class="identifier"></p>
-          <form id="readForm">
-            <label>プロパティ<input id="propertyId" value="present-value" list="propertyNames" required spellcheck="false"></label>
-            <datalist id="propertyNames"></datalist>
-            <div class="toolbar">
-              <label class="grow">配列インデックス<input id="arrayIndex" type="number" min="0" max="4294967295" placeholder="全要素"></label>
-              <button id="readButton" data-needs-runtime>取得</button>
-              <button id="rpmButton" type="button" data-needs-runtime>複数読取</button>
-            </div>
-          </form>
-          <pre id="readResult" class="result" aria-live="polite">未取得</pre>
-          <form id="writeForm">
-            <label>書込値（JSON）<textarea id="writeValue" rows="3" spellcheck="false">23.0</textarea></label>
-            <div class="toolbar">
-              <label class="grow">優先順位<select id="priority"></select></label>
-              <label class="check"><input id="relinquish" type="checkbox">優先値を解除</label>
-            </div>
-            <button id="writeButton" class="danger full" data-needs-write>書込み内容を確認</button>
-          </form>
-          <button id="watchSelected" class="full" data-needs-runtime>COV監視に追加</button>
-        </aside>
-      </div>
-    </section>
+<button data-needs-runtime="" id="browseButton">オブジェクトを更新</button>
+</form><div data-app="server" hidden="" id="serverObjectTools">
+<div class="tablebar"><span class="count" id="objectConfigState"></span><button class="primary" id="pointNew" type="button">オブジェクトを追加</button></div>
+<form class="panel editor-panel" hidden="" id="pointForm">
+<div class="tablebar"><h2 id="pointFormTitle">オブジェクトを追加</h2><button class="quiet" id="pointClose" type="button">閉じる</button></div>
+<div class="toolbar"><label>種別<select id="pointType"><option>analog-input</option><option>analog-output</option><option>analog-value</option><option>binary-input</option><option>binary-output</option><option>binary-value</option><option>multi-state-input</option><option>multi-state-output</option><option>multi-state-value</option></select></label><label>Instance<input id="pointInstance" max="4194302" min="0" required="" type="number" value="1"/></label><label class="grow">名前<input id="pointName" maxlength="128" required=""/></label><label>初期値（JSON）<input id="pointValue" required="" value="0"/></label><label>単位<input id="pointUnits" list="unitNames" value="no-units"/></label><datalist id="unitNames"><option value="degrees-celsius"><option value="percent"><option value="no-units"><option value="kilowatts"></option></option></option></option></datalist></div>
+<div class="toolbar"><label class="check"><input id="pointCommandable" type="checkbox"/>優先順位付き出力</label><label class="grow">追加プロパティ（JSON）<textarea id="pointExtra" rows="2" spellcheck="false">{}</textarea></label><button class="primary" id="pointSave">オブジェクトを保存</button></div>
+</form>
+</div>
+<div class="tablebar">
+<input aria-label="オブジェクトを絞り込む" id="objectFilter" placeholder="オブジェクト名・識別子で絞込" type="search"/>
+<span class="count" id="objectCount">0件</span>
+<button aria-label="前のオブジェクトページ" id="objectPrev">前へ</button><button aria-label="次のオブジェクトページ" id="objectNext">次へ</button>
+</div>
+<div class="object-layout" id="objectLayout">
+<div class="tablewrap panel">
+<table><thead><tr><th>識別子</th><th>オブジェクト名</th><th>現在値</th><th>単位</th><th>操作</th></tr></thead><tbody id="objectRows"></tbody></table>
+<p class="empty" id="objectsEmpty">オブジェクトを取得してください。</p>
+</div>
+<aside aria-label="選択オブジェクトの詳細" class="inspector panel" hidden="" id="inspector">
+<div class="tablebar"><h2 id="selectedName">プロパティ</h2><button aria-label="詳細を閉じる" id="inspectorClose">×</button></div>
+<p class="identifier" id="selectedObject"></p>
+<form id="readForm">
+<label>プロパティ<input id="propertyId" list="propertyNames" required="" spellcheck="false" value="present-value"/></label>
+<datalist id="propertyNames"></datalist>
+<div class="toolbar">
+<label class="grow">配列インデックス<input id="arrayIndex" max="4294967295" min="0" placeholder="全要素" type="number"/></label>
+<button data-needs-runtime="" id="readButton">取得</button>
+<button data-app="client" data-needs-runtime="" id="rpmButton" type="button">複数読取</button>
+</div>
+</form>
+<pre aria-live="polite" class="result" id="readResult">未取得</pre>
+<form data-app="server" hidden="" id="localValueForm"><label>現在値（JSON）<input id="localValue" required="" value="0"/></label><div class="toolbar"><label>優先順位<input id="localPriority" max="16" min="1" type="number" value="16"/></label><button class="primary" data-needs-runtime="" id="localValueSave">現在値を更新</button></div></form><form data-app="client" id="writeForm">
+<label>書込値（JSON）<textarea id="writeValue" rows="3" spellcheck="false">23.0</textarea></label>
+<div class="toolbar">
+<label class="grow">優先順位<select id="priority"></select></label>
+<label class="check"><input id="relinquish" type="checkbox"/>優先値を解除</label>
+</div>
+<button class="danger full" data-needs-write="" id="writeButton">値を書き込む</button>
+</form>
+<button class="full" data-app="client" data-needs-runtime="" id="watchSelected">COV監視に追加</button>
+</aside>
+</div>
+</section>
+<section class="view" hidden="" id="view-subscriptions">
+<form class="toolbar panel" id="subscriptionForm">
 
-    <section id="view-subscriptions" class="view" hidden>
-      <form id="subscriptionForm" class="toolbar panel">
-        <label class="grow">アドレス<input id="covAddress" value="127.0.0.1:47808" required spellcheck="false"></label>
-        <label class="grow">オブジェクト<input id="covObject" value="analog-output,1" required spellcheck="false"></label>
-        <label>有効期間（秒）<input id="covLifetime" type="number" min="30" max="3600" value="120"></label>
-        <label class="check"><input id="covConfirmed" type="checkbox" checked>確認付き通知</label>
-        <button id="subscribeButton" class="primary" data-needs-runtime>監視開始</button>
-      </form>
-      <div class="tablewrap panel">
-        <table><thead><tr><th>状態</th><th>アドレス</th><th>オブジェクト</th><th>最新値</th><th>有効期間</th><th>操作</th></tr></thead><tbody id="subscriptionRows"></tbody></table>
-        <p id="subscriptionsEmpty" class="empty">COV監視はありません。</p>
-      </div>
-      <div class="panel trend-panel">
-        <div class="tablebar"><h2>受信トレンド</h2><select id="trendSelection" aria-label="表示するCOV監視"></select><span id="trendRange"></span></div>
-        <svg id="trend" viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-label="受信した現在値の時系列">
-          <path class="gridline" d="M0 20H1000M0 90H1000M0 160H1000"/>
-          <polyline id="trendLine" points=""/>
-        </svg>
-        <div class="tablebar"><span id="trendStart">数値通知は未取得です。</span><span id="trendEnd"></span></div>
-      </div>
-    </section>
+<label class="grow">オブジェクト<input id="covObject" required="" spellcheck="false" value="analog-output,1"/></label>
+<label>有効期間（秒）<input id="covLifetime" max="3600" min="30" type="number" value="120"/></label>
+<label class="check"><input checked="" id="covConfirmed" type="checkbox"/>確認付き通知</label>
+<button class="primary" data-needs-runtime="" id="subscribeButton">監視開始</button>
+</form>
+<div class="tablewrap panel">
+<table><thead><tr><th>状態</th><th>アドレス</th><th>オブジェクト</th><th>最新値</th><th>有効期間</th><th>操作</th></tr></thead><tbody id="subscriptionRows"></tbody></table>
+<p class="empty" id="subscriptionsEmpty">COV監視はありません。</p>
+</div>
+<div class="panel trend-panel">
+<div class="tablebar"><h2>受信トレンド</h2><select aria-label="表示するCOV監視" id="trendSelection"></select><span id="trendRange"></span></div>
+<svg aria-label="受信した現在値の時系列" id="trend" preserveaspectratio="none" role="img" viewbox="0 0 1000 180">
+<path class="gridline" d="M0 20H1000M0 90H1000M0 160H1000"></path>
+<polyline id="trendLine" points=""></polyline>
+</svg>
+<div class="tablebar"><span id="trendStart">数値通知は未取得です。</span><span id="trendEnd"></span></div>
+</div>
+</section>
+<section class="view" hidden="" id="view-services">
+<form class="panel" id="serviceForm">
+<div class="toolbar">
 
-    <section id="view-services" class="view" hidden>
-      <form id="serviceForm" class="panel">
-        <div class="toolbar">
-          <label class="grow">アドレス<input id="serviceAddress" value="127.0.0.1:47808" required spellcheck="false"></label>
-          <label class="grow">サービス<select id="serviceName"></select></label>
-          <span id="serviceMode" class="badge"></span>
-          <button id="sendService" class="primary" data-needs-runtime>送信</button>
-        </div>
-        <div class="editor-grid">
-          <label>要求パラメーター（JSON）<textarea id="serviceParameters" rows="16" spellcheck="false">{
+<label class="grow">サービス<select id="serviceName"></select></label>
+<span class="badge" id="serviceMode"></span>
+<button class="primary" data-needs-runtime="" id="sendService">送信</button>
+</div>
+<div class="editor-grid">
+<label>要求パラメーター（JSON）<textarea id="serviceParameters" rows="16" spellcheck="false">{
   "object-identifier": "analog-input,1",
   "property-identifier": "present-value"
 }</textarea></label>
-          <div><h2>応答</h2><pre id="serviceResult" class="result tall">未実行</pre></div>
-        </div>
-      </form>
-      <div class="tablebar"><h2>要求フィールド</h2></div>
-      <div class="tablewrap panel"><table><thead><tr><th>フィールド</th><th>データ型</th></tr></thead><tbody id="serviceFields"></tbody></table></div>
-    </section>
+<div><h2>応答</h2><pre class="result tall" id="serviceResult">未実行</pre></div>
+</div>
+</form>
+<div class="tablebar"><h2>要求フィールド</h2></div>
+<div class="tablewrap panel"><table><thead><tr><th>フィールド</th><th>データ型</th></tr></thead><tbody id="serviceFields"></tbody></table></div>
+</section>
+<section class="view" hidden="" id="view-profile">
+<div class="toolbar panel">
+<span class="badge" id="profileRevision">Revision —</span>
+<label class="file-button">JSONを読込<input accept=".json,application/json" id="profileFile" type="file"/></label>
+<button id="profileExport">エクスポート</button>
+<button id="profileReload">保存済み設定に戻す</button>
+<button id="profileValidate">入力を検証</button>
+<button class="primary" id="profileSave">保存</button>
+</div>
+<label class="editor-label">デバイス・通信・オブジェクト・Vendor定義
+        <textarea aria-label="BACnetプロファイルJSON" class="profile-editor" id="profileEditor" rows="23" spellcheck="false"></textarea>
+</label>
+<details class="panel vendor-editor" id="mstpEditor">
+<summary>MS/TP シリアル接続</summary>
+<form id="mstpForm">
+<div class="toolbar">
+<label class="grow">シリアルポート<input id="mstpDevice" required="" spellcheck="false" value="/dev/bacnet-mstp"/></label>
+<label>自局MAC<input id="mstpMac" max="127" min="0" required="" type="number" value="1"/></label>
+<label>通信速度（bps）<select id="mstpBaud"><option>9600</option><option>19200</option><option selected="">38400</option><option>57600</option><option>76800</option><option>115200</option></select></label>
+</div>
+<div class="toolbar">
+<label>最大マスターMAC<input id="mstpMaxMaster" max="127" min="0" required="" type="number" value="127"/></label>
+<label>トークン当り最大フレーム<input id="mstpMaxFrames" max="255" min="1" required="" type="number" value="1"/></label>
+<label class="check"><input id="mstpBroadcast" type="checkbox"/>ブロードキャスト探索</label>
+<button id="mstpApply">編集JSONへ反映</button>
+<button data-needs-runtime="" id="mstpStats" type="button">通信カウンター取得</button>
+</div>
+</form>
+<pre aria-live="polite" class="result" id="mstpResult">未取得</pre>
+</details>
+<details class="panel vendor-editor">
+<summary>独自オブジェクト型を追加</summary>
+<form id="vendorForm">
+<div class="toolbar">
+<label>Vendor ID<input id="vendorId" max="65535" min="1" required="" type="number" value="888"/></label>
+<label>型ID<input id="vendorTypeId" max="1023" min="128" required="" type="number" value="128"/></label>
+<label class="grow">型名<input id="vendorTypeName" pattern="[a-z][A-Za-z0-9_]*" required="" value="customSensor"/></label>
+<label>基底型<select id="vendorBase"><option value="analog-value">analog-value</option><option value="binary-value">binary-value</option><option value="multi-state-value">multi-state-value</option></select></label>
+</div>
+<div class="toolbar">
+<label>独自Property ID<input id="vendorPropertyId" max="4194303" min="512" required="" type="number" value="512"/></label>
+<label class="grow">プロパティ名<input id="vendorPropertyName" pattern="[a-z][A-Za-z0-9_]*" required="" value="qualityIndex"/></label>
+<label>データ型<select id="vendorDatatype"><option>real</option><option>double</option><option>integer</option><option>unsigned</option><option>boolean</option><option>string</option><option>octets</option><option>date</option><option>time</option><option>object-identifier</option></select></label>
+<button>編集内容に追加</button>
+</div>
+</form>
+</details>
+</section>
+<section class="view" hidden="" id="view-catalog">
+<div class="toolbar panel">
+<label>表示<select id="catalogKind"><option value="services">サービス</option><option value="objects">標準オブジェクト</option><option value="transports">通信方式</option></select></label>
+<label class="grow">絞込<input id="catalogFilter" placeholder="サービス名・型名" type="search"/></label>
+<span class="badge" id="stackVersion"></span>
+<span class="badge warning">BTL未認証</span>
+</div>
+<div class="tablewrap panel"><table><thead id="catalogHead"></thead><tbody id="catalogRows"></tbody></table></div>
+</section>
+<section class="view" hidden="" id="view-events">
+<div class="toolbar panel">
+<label class="grow">履歴を絞込<input id="eventFilter" placeholder="操作・オブジェクト・アドレス" type="search"/></label>
+<span>直近200件</span><span class="badge" id="streamStatus">履歴接続中</span>
+<button id="eventsExport">JSONを書出し</button>
+</div>
+<div class="tablewrap panel"><table><thead><tr><th>ID</th><th>日時</th><th>操作・通知</th><th>内容</th></tr></thead><tbody id="eventRows"></tbody></table><p class="empty" id="eventsEmpty">履歴はありません。</p></div>
+</section>
+<section class="view" hidden="" id="view-alarms">
+<form class="toolbar panel" id="alarmForm">
 
-    <section id="view-profile" class="view" hidden>
-      <div class="toolbar panel">
-        <span id="profileRevision" class="badge">Revision —</span>
-        <label class="file-button">JSONを読込<input id="profileFile" type="file" accept=".json,application/json"></label>
-        <button id="profileExport">エクスポート</button>
-        <button id="profileReload">保存済み設定を再取得</button>
-        <button id="profileValidate">入力を検証</button>
-        <button id="profileSave" class="primary">保存</button>
-      </div>
-      <label class="editor-label">デバイス・通信・オブジェクト・Vendor定義
-        <textarea id="profileEditor" class="profile-editor" rows="23" spellcheck="false" aria-label="BACnetプロファイルJSON"></textarea>
-      </label>
-      <details id="mstpEditor" class="panel vendor-editor">
-        <summary>MS/TP シリアル接続</summary>
-        <form id="mstpForm">
-          <div class="toolbar">
-            <label class="grow">シリアルポート<input id="mstpDevice" value="/dev/bacnet-mstp" required spellcheck="false"></label>
-            <label>自局MAC<input id="mstpMac" type="number" min="0" max="127" value="1" required></label>
-            <label>通信速度（bps）<select id="mstpBaud"><option>9600</option><option>19200</option><option selected>38400</option><option>57600</option><option>76800</option><option>115200</option></select></label>
-          </div>
-          <div class="toolbar">
-            <label>最大マスターMAC<input id="mstpMaxMaster" type="number" min="0" max="127" value="127" required></label>
-            <label>トークン当り最大フレーム<input id="mstpMaxFrames" type="number" min="1" max="255" value="1" required></label>
-            <label class="check"><input id="mstpBroadcast" type="checkbox">ブロードキャスト探索</label>
-            <button id="mstpApply">編集JSONへ反映</button>
-            <button id="mstpStats" type="button" data-needs-runtime>通信カウンター取得</button>
-          </div>
-        </form>
-        <pre id="mstpResult" class="result" aria-live="polite">未取得</pre>
-      </details>
-      <details class="panel vendor-editor">
-        <summary>独自オブジェクト型を追加</summary>
-        <form id="vendorForm">
-          <div class="toolbar">
-            <label>Vendor ID<input id="vendorId" type="number" min="1" max="65535" value="888" required></label>
-            <label>型ID<input id="vendorTypeId" type="number" min="128" max="1023" value="128" required></label>
-            <label class="grow">型名<input id="vendorTypeName" value="customSensor" pattern="[a-z][A-Za-z0-9_]*" required></label>
-            <label>基底型<select id="vendorBase"><option value="analog-value">analog-value</option><option value="binary-value">binary-value</option><option value="multi-state-value">multi-state-value</option></select></label>
-          </div>
-          <div class="toolbar">
-            <label>独自Property ID<input id="vendorPropertyId" type="number" min="512" max="4194303" value="512" required></label>
-            <label class="grow">プロパティ名<input id="vendorPropertyName" value="qualityIndex" pattern="[a-z][A-Za-z0-9_]*" required></label>
-            <label>データ型<select id="vendorDatatype"><option>real</option><option>double</option><option>integer</option><option>unsigned</option><option>boolean</option><option>string</option><option>octets</option><option>date</option><option>time</option><option>object-identifier</option></select></label>
-            <button>編集内容に追加</button>
-          </div>
-        </form>
-      </details>
-    </section>
+<label>確認者名<input id="alarmSource" maxlength="128" required="" value="Operator"/></label>
+<button class="primary" data-needs-runtime="" id="alarmRead">状態を取得</button>
+<button disabled="" id="alarmNext" type="button">次の16件</button>
+</form>
+<div class="tablebar"><h2>イベント状態・未確認遷移</h2><span class="count" id="alarmCount">未取得</span></div>
+<div class="tablewrap panel"><table><thead><tr><th>オブジェクト</th><th>現在状態</th><th>遷移</th><th>イベント時刻</th><th>確認</th></tr></thead><tbody id="alarmRows"></tbody></table><p class="empty" id="alarmEmpty">機器のイベント状態を取得してください。</p></div>
+</section>
+<section class="view" hidden="" id="view-planner">
+<div class="toolbar panel">
+<label>対象<select id="plannerKind"><option value="schedule">Schedule</option><option value="calendar">Calendar</option></select></label>
 
-    <section id="view-catalog" class="view" hidden>
-      <div class="toolbar panel">
-        <label>表示<select id="catalogKind"><option value="services">サービス</option><option value="objects">標準オブジェクト</option><option value="transports">通信方式</option></select></label>
-        <label class="grow">絞込<input id="catalogFilter" type="search" placeholder="サービス名・型名"></label>
-        <span id="stackVersion" class="badge"></span>
-        <span class="badge warning">BTL未認証</span>
-      </div>
-      <div class="tablewrap panel"><table><thead id="catalogHead"></thead><tbody id="catalogRows"></tbody></table></div>
-    </section>
+<label>Instance<input id="plannerInstance" max="4194302" min="0" type="number" value="1"/></label>
+<button data-needs-runtime="" id="plannerRead">機器から取得</button>
+<button id="plannerLoad">構成から読込</button>
+</div>
+<form class="panel planner-form" id="plannerForm">
+<label>オブジェクト名<input id="plannerName" maxlength="128" required="" value="Weekly schedule"/></label>
+<div id="scheduleEditor">
+<div class="toolbar">
+<label>データ型<select id="scheduleDatatype"><option>real</option><option>unsigned</option><option>boolean</option><option>binary</option></select></label>
+<label>既定値（JSON）<input id="scheduleDefault" required="" value="18.0"/></label>
+<label>開始日<input id="scheduleStart" required="" type="date" value="2020-01-01"/></label>
+<label>終了日<input id="scheduleEnd" required="" type="date" value="2099-12-31"/></label>
+<label>書込優先順位<input id="schedulePriority" max="16" min="1" type="number" value="15"/></label>
+</div>
+<div class="weekly-grid" id="weeklyGrid"></div>
+<div class="tablebar"><h2>日付例外</h2><button id="exceptionAdd" type="button">例外を追加</button></div>
+<div id="exceptionRows"></div>
+<label>出力先（1行1オブジェクト識別子）<textarea id="scheduleTargets" placeholder="analog-output,1" rows="2" spellcheck="false"></textarea></label>
+</div>
+<div class="editor-grid" hidden="" id="calendarEditor">
+<label>日付（1行1日、YYYY-MM-DD）<textarea id="calendarDates" rows="10" spellcheck="false"></textarea></label>
+<label>期間（1行1期間、開始日 / 終了日）<textarea id="calendarRanges" rows="10" spellcheck="false"></textarea></label>
+</div>
+<div class="actions"><button id="plannerSave" type="button">構成に保存</button><button class="danger" data-needs-write="" id="plannerWrite">機器へ書込み</button></div>
+</form>
+<details class="panel inspect-result"><summary>機器から取得したプロパティ</summary><pre class="result" id="plannerResult">未取得</pre></details>
+</section>
+<section class="view" hidden="" id="view-history">
+<form class="toolbar panel" id="historyForm">
 
-    <section id="view-events" class="view" hidden>
-      <div class="toolbar panel">
-        <label class="grow">履歴を絞込<input id="eventFilter" type="search" placeholder="操作・オブジェクト・アドレス"></label>
-        <span>直近200件</span><span id="streamStatus" class="badge">履歴接続中</span>
-        <button id="eventsExport">JSONを書出し</button>
-      </div>
-      <div class="tablewrap panel"><table><thead><tr><th>ID</th><th>日時</th><th>操作・通知</th><th>内容</th></tr></thead><tbody id="eventRows"></tbody></table><p id="eventsEmpty" class="empty">履歴はありません。</p></div>
-    </section>
+<label>オブジェクト<input id="historyObject" required="" spellcheck="false" value="trend-log,1"/></label>
+<label>範囲指定<select id="historyMode"><option value="position">位置</option><option value="sequence">シーケンス番号</option><option value="time">日時</option></select></label>
+<label id="historyFirstLabel">開始位置／番号<input id="historyFirst" max="4294967295" min="0" type="number" value="1"/></label>
+<label hidden="" id="historyDateLabel">開始日時<input id="historyDate" step="1" type="datetime-local"/></label>
+<label>件数（負数は逆順）<input id="historyCount" max="500" min="-500" required="" type="number" value="100"/></label>
+<button class="primary" data-needs-runtime="" id="historyRead">取得</button>
+<button disabled="" id="historyNext" type="button">続き</button>
+<button id="historyExport" type="button">JSON出力</button>
+</form>
+<div class="tablebar"><h2>TrendLog / ReadRange</h2><span class="count" id="historySummary">未取得</span></div>
+<div class="tablewrap panel"><table><thead><tr><th>番号</th><th>記録日時</th><th>値・状態</th><th>StatusFlags</th></tr></thead><tbody id="historyRows"></tbody></table><p class="empty" id="historyEmpty">ログを取得してください。</p></div>
+</section>
+<section class="view" hidden="" id="view-files">
+<form class="toolbar panel" id="fileForm">
 
-    <section id="view-alarms" class="view" hidden>
-      <form id="alarmForm" class="toolbar panel">
-        <label class="grow">機器アドレス<input id="alarmAddress" value="127.0.0.1:47808" required spellcheck="false"></label>
-        <label>確認者名<input id="alarmSource" value="Operator" maxlength="128" required></label>
-        <button id="alarmRead" class="primary" data-needs-runtime>状態を取得</button>
-        <button id="alarmNext" type="button" disabled>次の16件</button>
-      </form>
-      <div class="tablebar"><h2>イベント状態・未確認遷移</h2><span id="alarmCount" class="count">未取得</span></div>
-      <div class="tablewrap panel"><table><thead><tr><th>オブジェクト</th><th>現在状態</th><th>遷移</th><th>イベント時刻</th><th>確認</th></tr></thead><tbody id="alarmRows"></tbody></table><p id="alarmEmpty" class="empty">機器のイベント状態を取得してください。</p></div>
-    </section>
-    <section id="view-planner" class="view" hidden>
-      <div class="toolbar panel">
-        <label>対象<select id="plannerKind"><option value="schedule">Schedule</option><option value="calendar">Calendar</option></select></label>
-        <label class="grow">機器アドレス<input id="plannerAddress" value="127.0.0.1:47808" spellcheck="false"></label>
-        <label>Instance<input id="plannerInstance" type="number" min="0" max="4194302" value="1"></label>
-        <button id="plannerRead" data-needs-runtime>機器から取得</button>
-        <button id="plannerLoad">構成から読込</button>
-      </div>
-      <form id="plannerForm" class="panel planner-form">
-        <label>オブジェクト名<input id="plannerName" value="Weekly schedule" maxlength="128" required></label>
-        <div id="scheduleEditor">
-          <div class="toolbar">
-            <label>データ型<select id="scheduleDatatype"><option>real</option><option>unsigned</option><option>boolean</option><option>binary</option></select></label>
-            <label>既定値（JSON）<input id="scheduleDefault" value="18.0" required></label>
-            <label>開始日<input id="scheduleStart" type="date" value="2020-01-01" required></label>
-            <label>終了日<input id="scheduleEnd" type="date" value="2099-12-31" required></label>
-            <label>書込優先順位<input id="schedulePriority" type="number" min="1" max="16" value="15"></label>
-          </div>
-          <div class="weekly-grid" id="weeklyGrid"></div>
-          <div class="tablebar"><h2>日付例外</h2><button id="exceptionAdd" type="button">例外を追加</button></div>
-          <div id="exceptionRows"></div>
-          <label>出力先（1行1オブジェクト識別子）<textarea id="scheduleTargets" rows="2" placeholder="analog-output,1" spellcheck="false"></textarea></label>
-        </div>
-        <div id="calendarEditor" class="editor-grid" hidden>
-          <label>日付（1行1日、YYYY-MM-DD）<textarea id="calendarDates" rows="10" spellcheck="false"></textarea></label>
-          <label>期間（1行1期間、開始日 / 終了日）<textarea id="calendarRanges" rows="10" spellcheck="false"></textarea></label>
-        </div>
-        <div class="actions"><button id="plannerSave" type="button">構成に保存</button><button id="plannerWrite" class="danger" data-needs-write>機器へ書込み</button></div>
-      </form>
-      <details class="panel inspect-result"><summary>機器から取得したプロパティ</summary><pre id="plannerResult" class="result">未取得</pre></details>
-    </section>
-    <section id="view-history" class="view" hidden>
-      <form id="historyForm" class="toolbar panel">
-        <label class="grow">機器アドレス<input id="historyAddress" value="127.0.0.1:47808" required spellcheck="false"></label>
-        <label>オブジェクト<input id="historyObject" value="trend-log,1" required spellcheck="false"></label>
-        <label>範囲指定<select id="historyMode"><option value="position">位置</option><option value="sequence">シーケンス番号</option><option value="time">日時</option></select></label>
-        <label id="historyFirstLabel">開始位置／番号<input id="historyFirst" type="number" min="0" max="4294967295" value="1"></label>
-        <label id="historyDateLabel" hidden>開始日時<input id="historyDate" type="datetime-local" step="1"></label>
-        <label>件数（負数は逆順）<input id="historyCount" type="number" min="-500" max="500" value="100" required></label>
-        <button id="historyRead" class="primary" data-needs-runtime>取得</button>
-        <button id="historyNext" type="button" disabled>続き</button>
-        <button id="historyExport" type="button">JSON出力</button>
-      </form>
-      <div class="tablebar"><h2>TrendLog / ReadRange</h2><span id="historySummary" class="count">未取得</span></div>
-      <div class="tablewrap panel"><table><thead><tr><th>番号</th><th>記録日時</th><th>値・状態</th><th>StatusFlags</th></tr></thead><tbody id="historyRows"></tbody></table><p id="historyEmpty" class="empty">ログを取得してください。</p></div>
-    </section>
-    <section id="view-files" class="view" hidden>
-      <form id="fileForm" class="toolbar panel">
-        <label class="grow">機器アドレス<input id="fileAddress" value="127.0.0.1:47808" required spellcheck="false"></label>
-        <label>オブジェクト<input id="fileObject" value="file,1" required spellcheck="false"></label>
-        <label>読取方式<select id="fileMode"><option value="stream">ストリーム</option><option value="record">レコード</option></select></label>
-        <label>開始位置<input id="fileStart" type="number" min="0" max="1048576" value="0"></label>
-        <label>要求バイト／件数<input id="fileCount" type="number" min="1" max="4096" value="512"></label>
-        <button id="fileRead" class="primary" data-needs-runtime>読取り</button><button id="fileNext" type="button" disabled>続き</button>
-      </form>
-      <div class="tablebar"><h2>読取結果</h2><span id="fileSummary" class="count">未取得</span><button id="fileExport">結果JSON出力</button></div>
-      <pre id="fileResult" class="panel file-content">未取得</pre>
-      <form id="fileWriteForm" class="panel planner-form">
-        <div class="toolbar"><label>書込方式<select id="fileEncoding"><option value="text">UTF-8テキスト</option><option value="hex">16進バイト列</option></select></label><label>書込開始位置（-1で末尾）<input id="fileWriteStart" type="number" min="-1" max="1048576" value="0"></label></div>
-        <label>書込データ（最大4096バイト）<textarea id="fileWriteData" rows="5" spellcheck="false"></textarea></label>
-        <button id="fileWrite" class="danger" data-needs-write>書込み内容を確認</button>
-      </form>
-    </section>
-    <section id="view-security" class="view" hidden>
-      <div class="toolbar panel"><button id="auditVerify">監査チェーンを検証</button><button id="snapshotExport">設定・ファイル・トレンドをバックアップ</button><label class="file-button">復元ファイルを選択<input id="snapshotFile" type="file" accept=".json,application/json"></label><button id="snapshotRestore" class="danger">停止中の構成へ復元</button></div>
-      <pre id="integrityResult" class="result">未検証</pre>
-      <div class="tablebar"><h2>BACnet/SC 証明書</h2><button id="certificateRefresh">状態を取得</button><button id="certificateCsr">CSRを作成</button></div>
-      <pre id="certificateMetadata" class="panel file-content">未取得</pre>
-      <label>証明書署名要求（CSR）<textarea id="certificateRequest" rows="7" readonly spellcheck="false"></textarea></label>
-      <form id="certificateForm" class="panel planner-form">
-        <div class="editor-grid"><label>署名済み運用証明書（PEM）<textarea id="certificatePem" rows="9" spellcheck="false" required></textarea></label><label>信頼する発行者証明書（PEM）<textarea id="certificateIssuers" rows="9" spellcheck="false" required></textarea></label></div>
-        <button id="certificateActivate" class="danger">証明書を有効化</button>
-      </form>
-    </section>
-  </main>
+<label>オブジェクト<input id="fileObject" required="" spellcheck="false" value="file,1"/></label>
+<label>読取方式<select id="fileMode"><option value="stream">ストリーム</option><option value="record">レコード</option></select></label>
+<label>開始位置<input id="fileStart" max="1048576" min="0" type="number" value="0"/></label>
+<label>要求バイト／件数<input id="fileCount" max="4096" min="1" type="number" value="512"/></label>
+<button class="primary" data-needs-runtime="" id="fileRead">読取り</button><button disabled="" id="fileNext" type="button">続き</button>
+</form>
+<div class="tablebar"><h2>読取結果</h2><span class="count" id="fileSummary">未取得</span><button id="fileExport">結果JSON出力</button></div>
+<pre class="panel file-content" id="fileResult">未取得</pre>
+<form class="panel planner-form" id="fileWriteForm">
+<div class="toolbar"><label>書込方式<select id="fileEncoding"><option value="text">UTF-8テキスト</option><option value="hex">16進バイト列</option></select></label><label>書込開始位置（-1で末尾）<input id="fileWriteStart" max="1048576" min="-1" type="number" value="0"/></label></div>
+<label>書込データ（最大4096バイト）<textarea id="fileWriteData" rows="5" spellcheck="false"></textarea></label>
+<button class="danger" data-needs-write="" id="fileWrite">ファイルに書き込む</button>
+</form>
+</section>
+<section class="view" hidden="" id="view-security">
+<div class="toolbar panel"><button id="auditVerify">監査チェーンを検証</button><button id="snapshotExport">設定・ファイル・トレンドをバックアップ</button><label class="file-button">復元ファイルを選択<input accept=".json,application/json" id="snapshotFile" type="file"/></label><button class="danger" id="snapshotRestore">バックアップを復元</button></div>
+<pre class="result" id="integrityResult">未検証</pre>
+<div class="tablebar"><h2>BACnet/SC 証明書</h2><button id="certificateRefresh">状態を取得</button><button id="certificateCsr">CSRを作成</button></div>
+<pre class="panel file-content" id="certificateMetadata">未取得</pre>
+<label>証明書署名要求（CSR）<textarea id="certificateRequest" readonly="" rows="7" spellcheck="false"></textarea></label>
+<form class="panel planner-form" id="certificateForm">
+<div class="editor-grid"><label>署名済み運用証明書（PEM）<textarea id="certificatePem" required="" rows="9" spellcheck="false"></textarea></label><label>信頼する発行者証明書（PEM）<textarea id="certificateIssuers" required="" rows="9" spellcheck="false"></textarea></label></div>
+<button class="danger" id="certificateActivate">証明書を有効化</button>
+</form>
+</section>
+</main>
 </div>
 
-<dialog id="confirmDialog" aria-labelledby="confirmTitle">
-  <form method="dialog">
-    <h2 id="confirmTitle">操作確認</h2>
-    <pre id="confirmSummary"></pre>
-    <label class="check"><input id="confirmCheck" type="checkbox">対象と操作内容を確認しました</label>
-    <div class="actions"><button value="cancel">キャンセル</button><button id="confirmAccept" value="accept" class="danger" disabled>実行</button></div>
-  </form>
-</dialog>
 </body>
 </html>

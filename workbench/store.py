@@ -17,6 +17,7 @@ EVENT_LIMIT = 10_000
 
 class Store:
     def __init__(self, path: Path | str, initial: Profile):
+        self.path = path
         self._lock = threading.RLock()
         self._process_lock = None
         if str(path) != ":memory:":

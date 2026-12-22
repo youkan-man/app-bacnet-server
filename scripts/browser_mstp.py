@@ -10,6 +10,7 @@ import httpx
 import uvicorn
 from playwright.async_api import async_playwright, expect
 from mstp_test_bus import SerialBus
+from browser_helpers import select_target_async
 from workbench.api import create_app
 from workbench.models import Profile, default_profile
 from workbench.settings import Settings
@@ -59,18 +60,16 @@ async def main():
                 await page.goto(urls[1]);await page.wait_for_selector('body[data-ready="true"]')
                 await expect(page.locator("#loginForm,#logoutButton")).to_have_count(0)
                 await expect(page.locator("#wireMode")).to_have_text("BACnet MS/TP")
-                await page.locator("#discoveryAddress").fill("1")
+                await select_target_async(page,"1",100001,"mstp")
                 await page.locator("#discoverButton").click()
                 await expect(page.locator("#deviceRows")).to_contain_text("100001")
                 await page.locator("[data-device]").click()
                 await expect(page.locator("#objectRows")).to_contain_text("Temperature setpoint")
                 await page.locator('[data-inspect="analog-output,1"]').click()
                 await page.locator("#armToggle").click()
-                await page.locator("#confirmCheck").check();await page.locator("#confirmAccept").click()
                 await expect(page.locator("#writeButton")).to_be_enabled()
                 await page.locator("#writeValue").fill("24.25")
                 await page.locator("#writeButton").click()
-                await page.locator("#confirmCheck").check();await page.locator("#confirmAccept").click()
                 await expect(page.locator("#readResult")).to_have_text("24.25")
                 await page.screenshot(path=str(ARTIFACTS/"mstp-write-desktop.png"),full_page=True)
                 await page.locator('[data-view="profile"]').click()
@@ -85,7 +84,6 @@ async def main():
                 await expect(page.locator("#noticeText")).to_contain_text("MS/TP設定")
                 assert json.loads(await page.locator("#profileEditor").input_value())["network"]["mstp"]["max_info_frames"]==2
                 await page.locator("#runtimeToggle").click()
-                await page.locator("#confirmCheck").check();await page.locator("#confirmAccept").click()
                 await expect(page.locator("#profileSave")).to_be_enabled()
                 await page.locator("#profileSave").click()
                 await expect(page.locator("#noticeText")).to_contain_text("保存しました")
