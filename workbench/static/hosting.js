@@ -72,10 +72,8 @@ $("hostRows").addEventListener("click",async event=>{
     await refreshHosts();if(key===state.hostId){await refreshStatus();await refreshObjects();}
   });
   if(del)perform(del,"削除中…",async()=>{
-    if(key===state.hostId){ // Select an existing context before removing its runtime.
-      state.hostId="default";remember("bacnet.host.id","default");invalidateTargetData();
-      await refreshStatus();await loadProfile();state.events=[];connectEvents(0);
-    }
+    // Fully switch away before removal, preserving each host's drafts and scope.
+    if(key===state.hostId)await switchHostContext("default");
     await api("/api/hosting/"+key+"?expected_revision="+h.revision,"DELETE");await refreshHosts();
     notice("デバイスの公開を停止し、一覧から削除しました。保存データは保持しています。");
   });

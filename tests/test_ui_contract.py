@@ -36,3 +36,10 @@ def test_all_static_ids_are_unique():
     parser=Structure();parser.feed((ROOT/"index.html").read_text())
     ids=[a['id'] for _,a in parser.tags if 'id' in a]
     assert len(ids)==len(set(ids))
+
+def test_context_switch_and_target_identity_regressions():
+    import subprocess
+    result=subprocess.run(['node','scripts/test_context.cjs'],cwd=ROOT.parent.parent,
+                          capture_output=True,text=True,timeout=15)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert 'Context switching checks passed' in result.stdout

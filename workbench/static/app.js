@@ -29,14 +29,16 @@ function apiMessage(data) {
   if (Array.isArray(data.detail)) return data.detail.map((d) => d.loc.join(".") + ": " + d.msg).join(" / ");
   return typeof data.detail === "string" ? data.detail : "要求に失敗しました";
 }
-async function api(path, method="GET", body, responseType="json") {
+async function api(path, method="GET", body, responseType="json", readHost=null) {
+  if(readHost!==null&&method!=="GET")throw new Error("対象指定は読取り専用です。");
+  if(typeof contextState!=="undefined"&&contextState.switching&&!['GET','HEAD'].includes(method))throw new Error("デバイス切替中です。完了後に操作してください。");
   const requestHost=state.hostId;
   const requestEpoch=typeof contextState!=="undefined"?contextState.epoch:0;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), path === "/api/network" && method === "PUT" ? 120000 : 45000);
   try {
     const options = {method,signal:controller.signal,headers:{"X-Workbench-Request":"1"}};
-    if(state.kind==="server")options.headers["X-Workbench-Device"]=state.hostId;
+    if(state.kind==="server")options.headers["X-Workbench-Device"]=readHost??state.hostId;
     if (body !== undefined) {
       options.body = body instanceof Blob ? body : JSON.stringify(body);
       options.headers["Content-Type"] = "application/json";
@@ -54,6 +56,7 @@ async function api(path, method="GET", body, responseType="json") {
 }
 async function perform(button, label, action) {
   if (button.dataset.busy) return;
+  if(contextState.switching){notice("デバイス切替中です。完了後に操作してください。",true);return;}
   const previous = button.textContent;
   button.dataset.busy = "true";
   button.disabled = true;
@@ -77,7 +80,7 @@ function controls() {
   const running = state.status.phase === "running" && !state.status.reconfiguring;
   const available = running && state.status.transport_ready && !contextState.switching;
   const names = {running:isServer()?"公開中":"通信中",stopped:"停止中",starting:"起動中",stopping:"停止中",error:"起動エラー"};
-  $("phase").textContent = running && !available ? "通信異常" : names[state.status.phase] || state.status.phase;
+  $("phase").textContent = contextState.switching ? "切替中" : running && !available ? "通信異常" : names[state.status.phase] || state.status.phase;
   $("phase").className = "badge " + (available ? "ok" : running || state.status.phase === "error" ? "error" : "");
   $("role").textContent = isServer()?"DEVICE SERVER":"CLIENT CONSOLE";
   $("wireMode").textContent=state.status.wire_mode;
@@ -87,17 +90,17 @@ function controls() {
   $("failureCount").textContent = state.status.stats.failures;
   $("notificationCount").textContent = state.status.stats.notifications;
   if (!$("runtimeToggle").dataset.busy) $("runtimeToggle").textContent = running ? (isServer()?"公開を停止":"通信を停止") : (isServer()?"公開を開始":"通信を開始");
-  $("runtimeToggle").disabled = !!$("runtimeToggle").dataset.busy || ["starting","stopping"].includes(state.status.phase);
+  $("runtimeToggle").disabled = contextState.switching || !!$("runtimeToggle").dataset.busy || ["starting","stopping"].includes(state.status.phase);
   if (!$("armToggle").dataset.busy) $("armToggle").textContent = state.status.write_armed ? "書込み ON · " + state.status.arm_seconds_remaining + "秒" : "書込み OFF";
   $("armToggle").classList.toggle("danger", state.status.write_armed);
   $("armToggle").disabled = !available || !!$("armToggle").dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-runtime]")) button.disabled = !available || !!button.dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !available || !state.status.write_armed || !!button.dataset.busy;
-  $("plannerSave").disabled=running;
-  $("pointSave").disabled=running||!!$("pointSave").dataset.busy;
+  $("plannerSave").disabled=running||contextState.switching||!!$("plannerSave").dataset.busy;
+  $("pointSave").disabled=running||contextState.switching||!!$("pointSave").dataset.busy;
   $("objectConfigState").textContent=running?"公開中 · 現在値は変更できます。構成編集は公開停止後に行います。":"停止中 · オブジェクト構成を編集できます";
   renderContext();
-  $("profileSave").disabled = running || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
+  $("profileSave").disabled = running || contextState.switching || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
 }
 async function refreshStatus() {
   state.status = await api("/api/status");
@@ -516,9 +519,10 @@ async function initialize() {
 document.addEventListener("DOMContentLoaded",()=>initialize().catch((error)=>notice("接続できません: "+error.message,true)));
 let refreshing=false;
 setInterval(async()=>{
-  if(!state.initialized||refreshing||document.hidden)return;
+  if(!state.initialized||refreshing||document.hidden||contextState.switching)return;
+  const epoch=contextState.epoch;
   refreshing=true;
   try {await refreshStatus();if(state.view==="objects"&&isServer())await refreshObjects();if(state.view==="hosting")await refreshHosts();}
-  catch(error){$("phase").textContent="API接続エラー";$("phase").className="badge error";}
+  catch(error){if(epoch===contextState.epoch&&!contextState.switching){$("phase").textContent="API接続エラー";$("phase").className="badge error";}}
   finally{refreshing=false;}
 },3000);

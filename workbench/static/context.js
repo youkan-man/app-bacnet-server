@@ -1,7 +1,7 @@
 "use strict";
 // One selected target per browser. Every remote operation reads this same object.
 // No per-page address copy, hidden address input, or server-global selection.
-const contextState={target:null,targetId:"",hosts:[],epoch:0,switching:false};
+const contextState={target:null,targetId:"",hosts:[],epoch:0,switching:false,pendingHostId:null};
 function stored(key){try{return localStorage.getItem(key)||"";}catch(_){return "";}}
 function remember(key,value){try{localStorage.setItem(key,value);}catch(_){}}
 function isServer(){return state.kind==="server";}
@@ -25,10 +25,14 @@ function targetInstance(){
 function contextBusy(){return !!document.querySelector("[data-busy]")||contextState.switching;}
 function renderContext(){
   const server=isServer(),target=contextState.target;
+  $("activeHost").value=contextState.pendingHostId||state.hostId;
   $("targetContextLabel").hidden=server;$("hostContextLabel").hidden=!server;
   $("contextName").textContent=server?(state.status?.device.name||"—"):(target?.name||"接続先を選択してください");
   $("contextEndpoint").textContent=server?(state.status?.network.address||"—"):(target?target.address+(target.instance===null?"":" · Device "+target.instance):"接続・ネットワークで設定");
   $("contextTransport").textContent=(server?state.status?.network.transport:target?.transport)?.toUpperCase()||"未選択";
+  if(contextState.switching){
+    $("contextName").textContent="デバイスを切替中…";$("contextEndpoint").textContent="";
+  }
   $("activeHost").disabled=contextBusy();$("activeTarget").disabled=contextBusy();
   if($("hostCreateNetwork"))$("hostCreateNetwork").textContent="通信設定: "+(state.status?.network.transport?.toUpperCase()||"")+" / "+(state.status?.network.address||"")+"（IPポートはデバイスごとに自動割当）";
 }
@@ -64,9 +68,18 @@ $("activeTarget").addEventListener("change",()=>{
   try{selectTarget(networkUI.destinations.find(d=>d.id===$("activeTarget").value)||null);}
   catch(error){$("activeTarget").value=contextState.targetId;notice(error.message,true);}
 });
+function sameEndpoint(a,b,transport){
+  const normalize=value=>String(value).toLowerCase().replace(transport==="ipv6"?/\]:47808$/:/:47808$/,transport==="ipv6"?"]":"");
+  return normalize(a)===normalize(b);
+}
 async function useDiscoveredDevice(address,instance){
   if(contextBusy())throw new Error("実行中の操作を完了してください。");
-  let destination=networkUI.destinations.find(d=>d.address===address&&d.transport===state.status.network.transport&&d.instance===instance);
+  const candidates=[contextState.target,...networkUI.destinations].filter(Boolean);
+  let destination=candidates.find(d=>d.transport===state.status.network.transport&&sameEndpoint(d.address,address,d.transport)&&(d.instance===instance||d.instance===null));
+  if(destination&&destination.instance===null){
+    const {id,revision,name,transport,address:originalAddress}=destination;
+    destination=await api("/api/connections/"+id,"PUT",{expected_revision:revision,destination:{name,transport,address:originalAddress,instance}});
+  }
   if(!destination){destination=await api("/api/connections","POST",{name:"Device "+instance,transport:state.status.network.transport,address,instance});}
   await loadDestinations();selectTarget(destination);
 }
@@ -87,17 +100,33 @@ function renderHostSelector(){
 }
 async function selectHost(id){
   if(contextBusy())throw new Error("実行中の操作が完了してからデバイスを切り替えてください。");
-  if(id===state.hostId)return;
+  return switchHostContext(id);
+}
+async function switchHostContext(id){
+  if(id===state.hostId){renderContext();return;}
   if(!contextState.hosts.some(h=>h.id===id))throw new Error("対象デバイスを再取得してください。");
-  saveDrafts();contextState.switching=true;state.hostId=id;remember("bacnet.host.id",id);
-  if(state.source){state.source.close();state.source=null;}
-  invalidateTargetData();resetDraftFields();state.events=[];state.subscriptions=[];state.profileDirty=false;networkUI.dirty=false;
+  saveDrafts();contextState.switching=true;contextState.pendingHostId=id;controls();
   try{
-    const [status,profile,events]=await Promise.all([api("/api/status"),api("/api/profile"),api("/api/events")]);
+    // Fetch the entire context before publishing its identity. A failed read leaves
+    // the old host, form contents and event stream intact. The override is read-only.
+    const [status,profile,events,network]=await Promise.all([
+      api("/api/status","GET",undefined,"json",id),api("/api/profile","GET",undefined,"json",id),
+      api("/api/events","GET",undefined,"json",id),api("/api/network","GET",undefined,"json",id)
+    ]);
+    if(state.source){state.source.close();state.source=null;}
+    state.hostId=id;remember("bacnet.host.id",id);
+    invalidateTargetData();resetDraftFields();state.subscriptions=[];state.profileDirty=false;
     state.status=status;state.profile=profile.profile;state.revision=profile.revision;
     profileText(profile.profile);$("profileRevision").textContent="Revision "+profile.revision;
-    state.events=events.items;connectEvents(events.cursor);
-    await loadNetwork(true);await refreshObjects();restoreDrafts();
-  }finally{contextState.switching=false;controls();renderContext();}
+    fillNetwork(network);state.events=events.items;renderEvents();connectEvents(events.cursor);
+    // Never leave an object editor from the previous host armed for the new one.
+    hostingUI.pointOriginal=null;hostingUI.editing=null;
+    $("pointForm").hidden=true;$("hostEditForm").hidden=true;$("notice").hidden=true;
+    restoreDrafts();
+    await refreshObjects();
+  }finally{
+    contextState.switching=false;contextState.pendingHostId=null;
+    renderHostSelector();controls();renderContext();
+  }
 }
 $("activeHost").addEventListener("change",()=>selectHost($("activeHost").value).catch(error=>{$("activeHost").value=state.hostId;notice(error.message,true);}));
