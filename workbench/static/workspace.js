@@ -42,7 +42,7 @@ function navigateWorkspace(view,push=true,path=null){
 }
 async function restoreWorkspaceRoute(path){
   const parts=(path||"").split("/"),id=parts[1]?decodeURIComponent(parts[1]):null;
-  if(parts[0]==="connections"&&id){await loadDestinations();await openConnectionEditor(id==="new"||id==="local"?null:id,false);return;}
+  if(parts[0]==="connections"&&id){await loadDestinations();await openConnectionEditor(id==="new"||id==="local"?null:id,false,parts[2]==="copy");return;}
   if(parts[0]==="hosting"&&id){
     if(id==="new"){openNewHost(false);return;}
     await refreshHosts();const host=contextState.hosts.find(h=>h.id===id);if(!host)throw new Error("デバイスが見つかりません。");editHost(host,false);return;

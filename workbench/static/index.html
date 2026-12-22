@@ -252,14 +252,17 @@
 </div>
 </form><output class="field-status" id="vendorResult"></output></section><section class="view" hidden="" id="view-connection-edit"><form class="form-surface" id="networkForm">
 <div class="field-grid" id="remoteConnectionFields">
-<label>接続名<input id="destinationName" maxlength="128" required=""/></label>
+<label>接続名（任意）<input id="destinationName" maxlength="128" placeholder="空欄なら接続先を使用"/></label>
 <label><span id="peerAddressLabel">接続先</span><input id="destinationAddress" required="" spellcheck="false"/></label>
 <label>Device ID<input id="destinationInstance" max="4194302" min="0" placeholder="探索で取得" type="number"/></label>
 </div>
 <div class="field-grid connection-common">
 <label>通信方式<select id="networkTransport"><option value="ipv4">BACnet/IP IPv4</option><option value="ipv6">BACnet/IP IPv6</option><option value="sc">BACnet/SC</option><option value="mstp">MS/TP</option></select></label>
-<label id="interfaceField">接続元インターフェース<select id="networkInterface"></select></label>
-<label><span id="bindLabel">接続元アドレス</span><input id="networkAddress" required="" spellcheck="false"/></label>
+<div class="interface-control" id="interfaceField"><label for="networkInterface">接続元NIC</label><div class="input-action"><select id="networkInterface"></select><button aria-label="NIC一覧を再取得" id="networkInterfaceRefresh" type="button">再取得</button></div></div>
+<label id="networkHostField"><span id="networkHostLabel">接続元IPv4</span><input id="networkHost" spellcheck="false" autocomplete="off"/></label>
+<label id="networkPrefixField">プレフィックス<input id="networkPrefix" type="number" min="0" max="32" step="1" placeholder="未指定"/></label>
+<label id="networkUDPPortField">UDPポート<input id="networkUDPPort" type="number" min="1" max="65535" step="1"/></label>
+<label id="networkAddressField"><span id="bindLabel">接続元アドレス</span><input id="networkAddress" required="" spellcheck="false"/></label>
 </div>
 <div class="field-grid" id="ipNetworkFields">
 <label id="networkModeField">動作モード<select id="networkMode"><option value="normal">通常</option><option value="foreign">Foreign Device</option><option value="bbmd">BBMD</option></select></label>
