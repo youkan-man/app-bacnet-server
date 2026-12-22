@@ -74,3 +74,11 @@ def test_non_sticky_content_header_and_no_duplicate_network_forms():
     assert 'class="contextbar"' not in source
     assert not (ROOT/"mstp.js").exists()
     assert '.page-heading{position:static' in (ROOT/"app.css").read_text()
+
+
+def test_nic_selection_fills_address_and_preserves_port():
+    import subprocess
+    result=subprocess.run(['node','scripts/test_network_interfaces.cjs'],cwd=ROOT.parent.parent,
+                          capture_output=True,text=True,timeout=15)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert 'NIC autofill checks passed' in result.stdout

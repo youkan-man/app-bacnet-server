@@ -67,6 +67,23 @@ def main():
                     go(page,'connections')
                 original_origin=page.url.split('#')[0]
                 page.locator('#destinationRows tr').filter(has_text='別棟').locator('[data-edit-destination]').click()
+                # Use actual NIC inventory; selecting and restoring a NIC must fill
+                # its IP/prefix without a manual address edit or BACnet reconnection.
+                nic=next(i for i in interfaces() if i["family"]=="ipv4" and not i["loopback"])
+                nic_key=f'{nic["name"]}|{nic["address"]}'
+                nic_address=f'{nic["address"]}/{nic["prefix"]}:{udp[2]}'
+                page.locator('#networkInterface').select_option(nic_key)
+                expect(page.locator('#networkAddress')).to_have_value(nic_address)
+                go(page,'connections')
+                page.locator('#destinationRows tr').filter(has_text='別棟').locator('[data-edit-destination]').click()
+                # Wait for the newly opened editor, not matching stale hidden fields.
+                expect(page.locator('#view-connection-edit')).to_be_visible()
+                expect(page.locator('#networkInterface')).to_have_value(nic_key)
+                expect(page.locator('#networkAddress')).to_have_value(nic_address)
+                expect(page.locator('#networkRevision')).to_contain_text('未保存')
+                shot(page,'connections-nic-autofill-desktop')
+                expect(page.locator('#networkInterface')).to_have_value(nic_key)
+                expect(page.locator('#networkAddress')).to_have_value(nic_address)
                 page.locator('#networkAddress').fill(f'127.0.0.2:{udp[3]}')
                 page.locator('#networkTimeout').fill('0.5')
                 with page.expect_response(lambda r:r.url.endswith('/api/connections/apply')) as changed:page.locator('#networkApply').click()
@@ -92,7 +109,7 @@ def main():
                 assert not errors,errors
                 (ARTIFACTS/"connections-browser-results.json").write_text(json.dumps({
                     "status":"passed","http_host":lan,"http_bind":"0.0.0.0","targets":2,"transport":"actual UDP",
-                    "rebind_without_http_restart":True,"failed_bind_rollback":True,"screenshots":3,"browser_errors":errors,
+                    "rebind_without_http_restart":True,"failed_bind_rollback":True,"nic_autofill_and_draft_restore":True,"screenshots":4,"browser_errors":errors,
                 },indent=2))
                 print("Dynamic connections browser passed: LAN HTTP, DNS, two real targets, hot rebind and rollback.")
                 browser.close()

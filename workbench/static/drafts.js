@@ -13,7 +13,10 @@ function applyFields(page,fields){
   }
   if(page==="services")renderServiceFields();
   if(page==="planner"){$("scheduleEditor").hidden=plannerKind()!=="schedule";$("calendarEditor").hidden=plannerKind()!=="calendar";}
-  if(page==="connection-edit")networkKind();
+  if(page==="connection-edit"){
+    networkKind();
+    if(fields.networkInterface&&fields.networkInterface!=="manual")applyNetworkInterface(fields.networkInterface);
+  }
 }
 function saveDraft(page){
   if(!state.initialized||!draftState.dirty.has(page))return;
@@ -37,7 +40,7 @@ function restoreDrafts(){
     if(page==="planner"&&Array.isArray(record.exceptions)){
       $("exceptionRows").replaceChildren();for(const e of record.exceptions){addException({date:e.date,priority:e.priority,transitions:[]});$("exceptionRows").lastElementChild.querySelector("[data-exception-transitions]").value=e.text;}
     }
-    if(page==="connection-edit"){networkUI.revision=record.revision;networkUI.dirty=true;}
+    if(page==="connection-edit"){networkUI.revision=record.revision;markNetworkDirty();}
     if(page==="profile"){
       state.profileDirty=$("profileEditor").value!==JSON.stringify(state.profile,null,2);
       if(state.profileDirty){state.draftRevision=record.revision;$("profileRevision").textContent="下書き Revision "+record.revision+" / 保存済み "+state.revision;}

@@ -3,6 +3,41 @@
 const networkUI={document:null,revision:0,interfaces:[],destinations:[],editing:null,dirty:false,loaded:false};
 function splitList(value){return value.split(",").map(x=>x.trim()).filter(Boolean);}
 function toggleFields(id,visible){const box=$(id);box.hidden=!visible;for(const field of box.querySelectorAll('input,select'))field.disabled=!visible;}
+
+function networkPort(address=$("networkAddress").value){
+  return (address.trim().match(/:(\d+)$/)||[])[1]||String(isServer()?47808:47809);
+}
+function networkAddressHost(address,kind=$("networkTransport").value){
+  return kind==="ipv6"?((address.match(/^\[([^\]]+)\]/)||[])[1]||"").split("%")[0].toLowerCase():address.split(/[/:]/)[0];
+}
+function networkInterfaceAddress(item,port){
+  return item.family==="ipv6"?"["+item.address+"]:"+port:item.address+"/"+item.prefix+":"+port;
+}
+function applyNetworkInterface(key=$("networkInterface").value){
+  if(key==="manual")return false;
+  const item=networkUI.interfaces.find(x=>x.family===$("networkTransport").value&&x.name+"|"+x.address===key);
+  if(!item){$("networkInterface").value="manual";$("networkAddress").value="";return false;}
+  $("networkInterface").value=key;
+  $("networkAddress").value=networkInterfaceAddress(item,networkPort());
+  return true;
+}
+function matchNetworkInterface(name=null){
+  const kind=$("networkTransport").value,address=$("networkAddress").value,host=networkAddressHost(address,kind);
+  const prefix=kind==="ipv4"?(address.match(/\/(\d+)/)||[])[1]:null;
+  const item=networkUI.interfaces.find(x=>x.family===kind&&x.address.toLowerCase()===host&&
+    (!name||x.name===name)&&(prefix==null||Number(prefix)===x.prefix));
+  $("networkInterface").value=item?item.name+"|"+item.address:"manual";
+}
+function chooseNetworkInterface(name=null){
+  const items=networkUI.interfaces.filter(x=>x.family===$("networkTransport").value);
+  const item=items.find(x=>x.name===name)||items.find(x=>!x.loopback)||items[0];
+  if(!item){$("networkInterface").value="manual";$("networkAddress").value="";return false;}
+  return applyNetworkInterface(item.name+"|"+item.address);
+}
+function markNetworkDirty(){
+  networkUI.dirty=true;$("networkRevision").textContent="未保存 · r"+networkUI.revision;
+}
+
 function networkKind(){
   const kind=$("networkTransport").value,ip=kind==="ipv4"||kind==="ipv6",mode=$("networkMode").value;
   toggleFields("ipNetworkFields",ip);toggleFields("scNetworkFields",kind==="sc");toggleFields("serialNetworkFields",kind==="mstp");
@@ -28,7 +63,8 @@ function fillNetwork(data){
   $("networkPeers").value=n.bbmd_peers.join(", ");$("networkRestrict").checked=n.allowed_networks.length>0;$("networkCIDRs").value=n.allowed_networks.join(", ");
   const sc=n.secure_connect||{};$("networkHub").value=sc.primary_hub||"";$("networkFailover").value=sc.failover_hub||"";$("networkUUID").value=sc.device_uuid||"";
   const m=n.mstp||{};$("networkSerial").value=m.device||"/dev/bacnet-mstp";$("networkBaud").value=m.baud||38400;$("networkMaster").value=m.max_master??127;$("networkFrames").value=m.max_info_frames??1;
-  networkKind();$("networkInterface").value="manual";networkUI.dirty=false;
+  $("networkInterface").value="manual";networkKind();
+  matchNetworkInterface(n.transport==="ipv6"?n.ipv6_interface:null);networkUI.dirty=false;
 }
 async function loadNetwork(force=false){
   const data=await api("/api/network");
@@ -57,26 +93,38 @@ async function openConnectionEditor(id=null,push=true){
   networkUI.editing=id?networkUI.destinations.find(d=>d.id===id):null;
   if(id&&!networkUI.editing)throw new Error("接続が削除されています。一覧を更新してください。");
   const old=networkUI.editing;
+  // The old draft is already persisted. Do not let navigation save these newly
+  // loaded fields over it before restoreDrafts rehydrates the selected connection.
+  draftState.dirty.delete("connection-edit");
   fillNetwork({...data,network:old?.network||data.network});
   $("destinationName").value=old?.name||"";$("destinationAddress").value=old?.address||"";$("destinationInstance").value=old?.instance??"";
   toggleFields("remoteConnectionFields",!isServer());
   networkUI.dirty=false;
+  if(!old&&["0.0.0.0","::"].includes(networkAddressHost($("networkAddress").value))&&chooseNetworkInterface())markNetworkDirty();
   showView("connection-edit",push,isServer()?"connections/local":id?"connections/"+id+"/edit":"connections/new");
   $("pageTitle").textContent=isServer()?"BACnet接続":old?old.name+"の接続設定":"接続を追加";
   restoreDrafts();
 }
-$("networkForm").addEventListener("input",()=>{networkUI.dirty=true;$("networkRevision").textContent="未保存 · r"+networkUI.revision;});
+$("networkForm").addEventListener("input",markNetworkDirty);
+$("networkForm").addEventListener("change",markNetworkDirty);
 $("networkTransport").addEventListener("change",()=>{
-  const kind=$("networkTransport").value;
-  $("networkAddress").value=kind==="ipv4"?"0.0.0.0:47809":kind==="ipv6"?"[::1]:47809":kind==="mstp"?"2":"0x020000000001";
+  const kind=$("networkTransport").value,port=networkPort(),name=$("networkInterface").value.split("|")[0];
+  $("networkAddress").value=kind==="ipv4"?"0.0.0.0:"+port:kind==="ipv6"?"[::]:"+port:kind==="mstp"?"2":"0x020000000001";
   $("networkMode").value="normal";$("networkRestrict").checked=false;$("networkCIDRs").value="";
   if(kind==="sc"&&!$("networkUUID").value&&crypto.randomUUID)$("networkUUID").value=crypto.randomUUID();networkKind();
+  if(kind==="ipv4"||kind==="ipv6")chooseNetworkInterface(name);markNetworkDirty();
 });
 $("networkMode").addEventListener("change",networkKind);$("networkRestrict").addEventListener("change",networkKind);
-$("networkInterface").addEventListener("change",()=>{
-  const item=networkUI.interfaces.find(x=>x.name+"|"+x.address===$("networkInterface").value);if(!item)return;
-  const port=($("networkAddress").value.match(/:(\d+)$/)||[])[1]||"47809";
-  $("networkAddress").value=item.family==="ipv6"?"["+item.address+"]:"+port:item.address+"/"+item.prefix+":"+port;networkUI.dirty=true;
+$("networkInterface").addEventListener("change",()=>{applyNetworkInterface();markNetworkDirty();});
+$("networkAddress").addEventListener("input",()=>{
+  const item=networkUI.interfaces.find(x=>x.family===$("networkTransport").value&&x.name+"|"+x.address===$("networkInterface").value);
+  // Editing only the UDP port keeps NIC selection; an explicit IP/prefix edit
+  // switches to manual so submission never silently overwrites a manual bind.
+  if(item){
+    const address=$("networkAddress").value.trim(),prefix=(address.match(/\/([^:]*)/)||[])[1];
+    if(networkAddressHost(address)!==item.address.toLowerCase()||
+      (item.family==="ipv4"&&prefix!==undefined&&prefix!==String(item.prefix)))$("networkInterface").value="manual";
+  }
 });
 $("networkReload").addEventListener("click",()=>perform($("networkReload"),"取得中…",()=>{forgetDraft("connection-edit");return openConnectionEditor(networkUI.editing?.id||null,false);}));
 $("networkForm").addEventListener("submit",event=>{
