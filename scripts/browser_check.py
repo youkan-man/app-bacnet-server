@@ -126,7 +126,10 @@ def main():
                 expect(client.locator("#subscriptionRows")).to_contain_text("停止")
                 client.locator('[data-view="services"]').click()
                 expect(client.locator("#contextEndpoint")).to_contain_text(str(udp_ports[0]))
-                client.locator("#sendService").click()
+                expect(client.locator("#serviceName")).to_have_value("ReadPropertyRequest")
+                with client.expect_response(lambda r: r.url.endswith("/api/services/send")) as service_response:
+                    client.locator("#sendService").click()
+                assert service_response.value.status == 200, service_response.value.text()
                 expect(client.locator("#serviceResult")).to_contain_text("ReadPropertyACK")
                 client.locator('[data-view="events"]').click()
                 expect(client.locator("#eventRows")).to_contain_text("property.write")

@@ -11,6 +11,7 @@ function applyFields(page,fields){
     if(!Object.hasOwn(fields,field.id))continue;
     if(field.type==="checkbox")field.checked=!!fields[field.id];else field.value=fields[field.id];
   }
+  if(page==="services")renderServiceFields();
   if(page==="planner"){$("scheduleEditor").hidden=plannerKind()!=="schedule";$("calendarEditor").hidden=plannerKind()!=="calendar";}
   if(page==="connections")$("networkCIDRs").disabled=!$("networkRestrict").checked;
 }
@@ -46,5 +47,5 @@ function restoreDrafts(){
 for(const page of draftPages){
   for(const type of ["input","change"])$("view-"+page).addEventListener(type,()=>{draftState.dirty.add(page);saveDraft(page);});
 }
-document.addEventListener("DOMContentLoaded",()=>{for(const page of draftPages)draftState.defaults.set(page,fieldValues(page));});
+function captureDraftDefaults(){for(const page of draftPages)draftState.defaults.set(page,fieldValues(page));}
 window.addEventListener("pagehide",saveDrafts);

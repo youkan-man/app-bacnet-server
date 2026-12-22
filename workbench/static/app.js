@@ -481,9 +481,10 @@ $("eventsExport").addEventListener("click",()=>download("bacnet-events.json",sta
 function connectEvents(after) {
   if(state.source)state.source.close();
   const source=new EventSource("/api/events/stream?after="+after+(isServer()?"&host_device="+encodeURIComponent(state.hostId):""));state.source=source;
-  source.onopen=()=>{$("streamStatus").textContent="履歴接続中";$("streamStatus").className="badge ok";};
-  source.onerror=()=>{$("streamStatus").textContent="履歴を再接続中";$("streamStatus").className="badge warning";};
+  source.onopen=()=>{if(source!==state.source)return;$("streamStatus").textContent="履歴接続中";$("streamStatus").className="badge ok";};
+  source.onerror=()=>{if(source!==state.source)return;$("streamStatus").textContent="履歴を再接続中";$("streamStatus").className="badge warning";};
   source.onmessage=(message)=>{
+    if(source!==state.source)return;
     try {
       const event=JSON.parse(message.data);
       if(!state.events.some((e)=>e.id===event.id))state.events.push(event);
@@ -507,6 +508,7 @@ async function initialize() {
   state.devices=(await api("/api/devices")).items;renderDevices();controls();
   showView(titles[location.hash.slice(1)]?location.hash.slice(1):status.role==="server"?"hosting":"devices",false);
   connectEvents(eventData.cursor);
+  captureDraftDefaults();
   state.initialized=true;document.body.dataset.ready="true";$("workspace").removeAttribute("data-loading");
   await loadDestinations();restoreDrafts();
   document.dispatchEvent(new CustomEvent("workbench-ready"));
