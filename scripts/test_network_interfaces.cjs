@@ -1,6 +1,6 @@
 "use strict";
 // Exercise the real form functions and event handlers without a network or dependencies.
-function checkNetworkInterfaces(source,draftSource){
+async function checkNetworkInterfaces(source,draftSource){
   let checks=0;
   const equal=(actual,expected,message)=>{checks++;if(actual!==expected)throw Error(message+": "+JSON.stringify(actual)+" !== "+JSON.stringify(expected));};
   const interfaces=[
@@ -26,17 +26,20 @@ function checkNetworkInterfaces(source,draftSource){
       }return elements.get(id);
     };
     const document={addEventListener(){}},window={addEventListener(){}};
-    const form=new Function("$","document","node","isServer","location","structuredClone","crypto",source+
-      "\nreturn {networkUI,fillNetwork,readNetworkForm,networkKind,applyNetworkInterface,chooseNetworkInterface,networkPort};")(
-      $,document,(tag,attrs,text)=>({...attrs,textContent:text}),()=>server,{origin:"http://localhost"},x=>JSON.parse(JSON.stringify(x)),{randomUUID:()=>"test-uuid"});
+    const state={kind:server?"server":"client",view:"connections",initialized:true,revision:7},storage=new Map();
     const network={transport:"ipv4",address:"192.0.2.10/24:49001",mode:"normal",network_number:0,timeout_seconds:2,
       allow_broadcast:false,bbmd_address:null,foreign_ttl:60,bbmd_peers:[],allowed_networks:[],secure_connect:null,mstp:null,ipv6_interface:null};
+    let form;
+    form=new Function("$","document","node","isServer","location","structuredClone","crypto","window","state","sessionStorage","api","showView","notice",source+"\n"+draftSource+
+      "\nreturn {networkUI,fillNetwork,readNetworkForm,networkKind,applyNetworkInterface,chooseNetworkInterface,networkPort,applyFields,openConnectionEditor,draftState,saveDrafts,saveDraft,restoreDrafts,forgetDraft};")(
+      $,document,(tag,attrs,text)=>({...attrs,textContent:text}),()=>server,{origin:"http://localhost"},x=>JSON.parse(JSON.stringify(x)),{randomUUID:()=>"test-uuid"},
+      window,state,{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
+      async()=>({network,revision:7,interfaces}),
+      view=>{form.saveDrafts();state.view=view;},()=>{});
     const fill=(extra={},rows=interfaces)=>form.fillNetwork({network:{...network,...extra},revision:7,interfaces:rows});
     fill();
-    const applyFields=new Function("$","window","state","networkUI","networkKind","applyNetworkInterface",draftSource+"\nreturn applyFields;")(
-      $,window,{},form.networkUI,form.networkKind,form.applyNetworkInterface);
-    $("view-connection-edit").fields=["networkTransport","networkInterface","networkAddress","networkMode"].map($);
-    return {$,form,fill,applyFields};
+    $("view-connection-edit").fields=["networkTransport","networkInterface","networkAddress","networkMode","destinationName","destinationAddress","destinationInstance"].map($);
+    return {$,form,fill,state,storage,applyFields:form.applyFields};
   }
   {
     const {$,form,fill}=fixture();
@@ -107,9 +110,32 @@ function checkNetworkInterfaces(source,draftSource){
     $("networkTransport").value="sc";$("networkTransport").dispatch("change");
     equal($("networkAddress").value,"0x020000000001","SC not replaced by IP");
   }
+  {
+    const {$,form,state,storage}=fixture();
+    form.networkUI.destinations=["one","two"].map(id=>({id,name:id,address:"198.51.100.10",instance:123,network:JSON.parse(JSON.stringify(form.networkUI.document))}));
+    await form.openConnectionEditor("one");
+    $("networkInterface").value="vpn0|10.20.0.2";$("networkInterface").dispatch("change");
+    form.draftState.dirty.add("connection-edit");form.saveDraft("connection-edit");
+    form.saveDrafts();state.view="connections";
+    await form.openConnectionEditor("one");
+    equal($("networkInterface").value,"vpn0|10.20.0.2","completed editor navigation restores NIC");
+    equal($("networkAddress").value,"10.20.0.2/16:49001","navigation cannot overwrite draft before restoring it");
+    equal($("networkRevision").textContent,"未保存 · r7","restored draft visibly remains unsaved");
+    equal(form.networkUI.dirty,true,"restored draft dirty state");
+    equal(JSON.parse(storage.get("bacnet.connection.draft:client:one")).fields.networkInterface,"vpn0|10.20.0.2","stored draft retains NIC");
+    await form.openConnectionEditor("two");
+    equal($("networkAddress").value,"192.0.2.10/24:49001","another connection does not inherit previous draft");
+    equal($("destinationName").value,"two","another connection retains its identity");
+    await form.openConnectionEditor("one");
+    equal($("networkAddress").value,"10.20.0.2/16:49001","return to prior connection restores its own NIC");
+    form.forgetDraft("connection-edit");await form.openConnectionEditor("one",false);
+    equal($("networkInterface").value,"eth0|192.0.2.10","reload deliberately restores saved NIC");
+    equal($("networkRevision").textContent,"保存済み · r7","reload clears draft state");
+  }
   return checks;
 }
 
 const fs=require("node:fs");
-const checks=checkNetworkInterfaces(fs.readFileSync("workbench/static/connections.js","utf8"),fs.readFileSync("workbench/static/drafts.js","utf8"));
-console.log("NIC autofill checks passed: "+checks);
+checkNetworkInterfaces(fs.readFileSync("workbench/static/connections.js","utf8"),fs.readFileSync("workbench/static/drafts.js","utf8"))
+  .then(checks=>console.log("NIC autofill checks passed: "+checks))
+  .catch(error=>{console.error(error);process.exitCode=1;});

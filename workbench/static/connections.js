@@ -93,6 +93,9 @@ async function openConnectionEditor(id=null,push=true){
   networkUI.editing=id?networkUI.destinations.find(d=>d.id===id):null;
   if(id&&!networkUI.editing)throw new Error("接続が削除されています。一覧を更新してください。");
   const old=networkUI.editing;
+  // The old draft is already persisted. Do not let navigation save these newly
+  // loaded fields over it before restoreDrafts rehydrates the selected connection.
+  draftState.dirty.delete("connection-edit");
   fillNetwork({...data,network:old?.network||data.network});
   $("destinationName").value=old?.name||"";$("destinationAddress").value=old?.address||"";$("destinationInstance").value=old?.instance??"";
   toggleFields("remoteConnectionFields",!isServer());
