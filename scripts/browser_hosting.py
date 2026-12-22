@@ -1,4 +1,4 @@
-from browser_helpers import go
+from browser_helpers import go, toggle_theme
 """Real server hosting and client single-context workflows, with no API mocks."""
 import json,os,re,socket,subprocess,sys,tempfile,time,urllib.request
 from pathlib import Path
@@ -107,7 +107,7 @@ def main():
                 expect(third.locator('#activeHost')).to_have_value('default');separate.close()
                 server.set_viewport_size({'width':390,'height':844});shot(server,'hosting-devices-mobile')
                 client.set_viewport_size({'width':390,'height':844});shot(client,'client-single-target-mobile')
-                client.locator('#themeToggle').click();shot(client,'client-single-target-mobile-dark')
+                toggle_theme(client);shot(client,'client-single-target-mobile-dark')
                 row.get_by_role('button',name='削除',exact=True).click();expect(server.locator('#hostRows')).not_to_contain_text('本館 AHU-01')
                 expect(server.locator('#activeHost')).to_have_value('default')
                 expect(server.locator('#activeHost option:checked')).to_contain_text('Workbench Server')

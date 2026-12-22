@@ -46,3 +46,18 @@ def toggle_theme(page):
     if opened:page.locator('#menuToggle').click()
     page.locator('#themeToggle').click()
     if opened:page.locator('#menuToggle').click()
+
+
+def click_sidebar(page, control_id):
+    """Use the visible mobile navigation just as a user would; never force clicks."""
+    control=page.locator("#"+control_id)
+    opened=not control.is_visible()
+    if opened:
+        page.locator("#menuToggle").click()
+        expect(page.locator("#menuToggle")).to_have_attribute("aria-expanded","true")
+    expect(control).to_be_visible()
+    control.click()
+    if opened:
+        page.locator("#menuToggle").click()
+        expect(page.locator("#menuToggle")).to_have_attribute("aria-expanded","false")
+        expect(page.locator("#main")).to_be_visible()
