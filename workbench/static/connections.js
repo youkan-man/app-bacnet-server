@@ -75,7 +75,6 @@ async function loadNetwork(force=false){
 }
 function readNetworkForm(){
   if(!networkUI.document)throw new Error("接続設定を再取得してください。");
-  if($("networkInterface").value!=="manual")applyNetworkInterface();
   const n=structuredClone(networkUI.document),kind=$("networkTransport").value;
   Object.assign(n,{transport:kind,address:$("networkAddress").value.trim(),network_number:Number($("networkNumber").value),
     timeout_seconds:Number($("networkTimeout").value),allow_broadcast:$("networkBroadcast").checked,
@@ -118,7 +117,11 @@ $("networkAddress").addEventListener("input",()=>{
   const item=networkUI.interfaces.find(x=>x.family===$("networkTransport").value&&x.name+"|"+x.address===$("networkInterface").value);
   // Editing only the UDP port keeps NIC selection; an explicit IP/prefix edit
   // switches to manual so submission never silently overwrites a manual bind.
-  if(item&&$("networkAddress").value.trim()!==networkInterfaceAddress(item,networkPort()))$("networkInterface").value="manual";
+  if(item){
+    const address=$("networkAddress").value.trim(),prefix=(address.match(/\/([^:]*)/)||[])[1];
+    if(networkAddressHost(address)!==item.address.toLowerCase()||
+      (item.family==="ipv4"&&prefix!==undefined&&prefix!==String(item.prefix)))$("networkInterface").value="manual";
+  }
 });
 $("networkReload").addEventListener("click",()=>perform($("networkReload"),"取得中…",()=>{forgetDraft("connection-edit");return openConnectionEditor(networkUI.editing?.id||null,false);}));
 $("networkForm").addEventListener("submit",event=>{

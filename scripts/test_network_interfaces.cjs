@@ -53,6 +53,10 @@ function checkNetworkInterfaces(source,draftSource){
     $("networkAddress").value="192.0.2.11/24:49002";$("networkAddress").dispatch("input");
     equal($("networkInterface").value,"eth0|192.0.2.11","port edit retains NIC");
     equal(form.readNetworkForm().address,"192.0.2.11/24:49002","submission uses selected NIC and port");
+    $("networkAddress").value="192.0.2.11/24:";$("networkAddress").dispatch("input");
+    equal($("networkInterface").value,"eth0|192.0.2.11","partially edited port retains NIC");
+    $("networkAddress").value="192.0.2.11/24:invalid";$("networkAddress").dispatch("input");
+    equal(form.readNetworkForm().address,"192.0.2.11/24:invalid","invalid port reaches validation rather than silently defaulting");
     $("networkAddress").value="127.0.0.2:49003";$("networkAddress").dispatch("input");
     equal($("networkInterface").value,"manual","explicit IP edit switches to manual");
     equal(form.readNetworkForm().address,"127.0.0.2:49003","manual IP never overwritten");
@@ -61,6 +65,9 @@ function checkNetworkInterfaces(source,draftSource){
     equal(form.readNetworkForm().address,"192.0.2.10/32:49004","custom prefix preserved");
     fill({address:"127.0.0.1:49005"});
     equal($("networkInterface").value,"lo|127.0.0.1","saved loopback matched rather than replaced by LAN");
+    equal(form.readNetworkForm().address,"127.0.0.1:49005","editing another field preserves the exact saved bind");
+    $("networkAddress").value="127.0.0.1:49006";$("networkAddress").dispatch("input");
+    equal($("networkInterface").value,"lo|127.0.0.1","port-only edit on saved address retains NIC");
   }
   {
     const {$,form,fill}=fixture(true);
