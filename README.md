@@ -4,12 +4,35 @@ DockerでホストするBACnetサーバーと日本語の操作GUIです。独�
 
 **全標準機能・全BIBBの適合やBTL認証を完了した製品ではありません。** 実装・試験済みの範囲と残件は [COVERAGE.md](docs/COVERAGE.md) に分けて記録しています。
 
+## 0.3: ネイティブMS/TP
+
+Linuxのシリアルデバイスを直接利用するMS/TPを追加しました。トークン・CRC・
+RS-485処理は固定コミットのbacnet-stackを独立した補助プロセスで実行し、
+アプリとNPDUを交換します。IPへの変換や模擬応答は行いません。
+プロファイル画面の「MS/TP シリアル接続」で設定を編集できます。
+
+~~~bash
+export BACNET_MSTP_DEVICE=/dev/ttyUSB0
+export BACNET_MSTP_GID=$(stat -c %g "$BACNET_MSTP_DEVICE")
+docker compose -f compose.yaml -f compose.mstp.yaml up --build -d
+~~~
+
+コンテナ内のポートは `/dev/bacnet-mstp` です。通信を停止し、MS/TPフォームで
+自局MAC・ボーレート・最大マスターMAC・最大フレーム数を設定、JSONへ反映して
+保存・通信開始します。探索先には相手の十進MAC、ブロードキャストには `*` を
+指定します。設定画面で実際のフレーム・CRC・トークンカウンターも取得できます。
+
+追加権限は指定したデバイスの所有グループのみで、privilegedやDocker socketは
+使用しません。自動方向制御対応のRS-485アダプターを前提とします。
+実RS-485配線・終端・方向制御・メーカー機器の相互運用は未検証です。
+[MS/TP運用と試験範囲](docs/MS-TP.md)を確認してください。
+
 ## 起動
 
 Linux Docker Engine／Composeを使用します。初期状態はHTTP・BACnetともloopback、通信は手動開始、ネットワークからの書込みは拒否です。
 
 ```bash
-git clone --branch feat/bacnet-workbench https://github.com/youkan-man/app-bacnet-server.git
+git clone --branch main https://github.com/youkan-man/app-bacnet-server.git
 cd app-bacnet-server
 docker compose up --build -d
 ```

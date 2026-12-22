@@ -78,7 +78,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @asynccontextmanager
     async def lifespan(app):
         database = store or Store(settings.state_dir / "workbench.sqlite3", initial_profile(settings))
-        runtime = Runtime(database, settings.role, settings.sc_credentials_dir)
+        runtime = Runtime(database, settings.role, settings.sc_credentials_dir, settings.mstp_helper)
         app.state.store, app.state.runtime = database, runtime
         app.state.streams = 0
         if settings.autostart:
@@ -114,6 +114,19 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.get("/api/status")
     async def status(request: Request):
         return {**request.app.state.runtime.status(), "version": __version__}
+
+    @app.get("/api/mstp/statistics")
+    async def mstp_statistics(request: Request):
+        runtime = request.app.state.runtime
+        app = runtime._live()
+        if runtime.profile.network.transport != "mstp":
+            raise WorkbenchError("not_mstp", "Current transport is not MS/TP", 409)
+        layer = next(iter(app.link_layers.values()))
+        try:
+            await layer.statistics()
+        except asyncio.TimeoutError as exc:
+            raise WorkbenchError("mstp_statistics_timeout", "Native counters did not respond", 504) from exc
+        return layer.status()
 
     @app.get("/api/profile")
     async def profile(request: Request):

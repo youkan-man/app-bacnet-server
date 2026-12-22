@@ -59,7 +59,7 @@ def catalog() -> dict:
             {"name": "Foreign Device / BBMD", "status": "loopback registration and distribution tested; multi-subnet hardware validation pending"},
             {"name": "BACnet/SC", "status": "TLS 1.3 node, mutual trust, CSR/activation and hub failover tested"},
             {"name": "BACnet/IP IPv6", "status": "normal node, VMAC resolution, unicast discovery/read/write tested; multicast LAN validation pending"},
-            {"name": "MS/TP", "status": "not-integrated"},
+            {"name": "MS/TP", "status": "native Linux serial link, token/CRC, discovery/read/write/COV and segmentation tested over PTYs; RS-485 hardware qualification pending"},
             {"name": "Ethernet / ARCNET / LonTalk / PTP", "status": "not-integrated"},
         ],
     }

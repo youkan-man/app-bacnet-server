@@ -1,0 +1,7 @@
+# Map only the selected serial port; no privileged mode or Docker socket.
+services:
+  server:
+    devices:
+      - ${BACNET_MSTP_DEVICE:?Set the host serial device}:/dev/bacnet-mstp:rw
+    group_add:
+      - ${BACNET_MSTP_GID:?Set the numeric host device group}

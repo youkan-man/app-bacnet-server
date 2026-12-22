@@ -69,9 +69,10 @@ async function perform(button, label, action) {
 function controls() {
   if (!state.status) return;
   const running = state.status.phase === "running";
+  const available = running && state.status.transport_ready;
   const names = {running:"通信中",stopped:"停止中",starting:"起動中",stopping:"停止中",error:"起動エラー"};
-  $("phase").textContent = names[state.status.phase] || state.status.phase;
-  $("phase").className = "badge " + (running ? "ok" : state.status.phase === "error" ? "error" : "");
+  $("phase").textContent = running && !available ? "通信異常" : names[state.status.phase] || state.status.phase;
+  $("phase").className = "badge " + (available ? "ok" : running || state.status.phase === "error" ? "error" : "");
   $("role").textContent = state.status.role.toUpperCase();
   $("wireMode").textContent=state.status.wire_mode;
   $("localInstance").textContent = state.status.device.instance;
@@ -83,9 +84,9 @@ function controls() {
   $("runtimeToggle").disabled = !!$("runtimeToggle").dataset.busy || ["starting","stopping"].includes(state.status.phase);
   if (!$("armToggle").dataset.busy) $("armToggle").textContent = state.status.write_armed ? "書込をロック（" + state.status.arm_seconds_remaining + "秒）" : "書込ロック解除";
   $("armToggle").classList.toggle("danger", state.status.write_armed);
-  $("armToggle").disabled = !running || !!$("armToggle").dataset.busy;
-  for (const button of document.querySelectorAll("[data-needs-runtime]")) button.disabled = !running || !!button.dataset.busy;
-  for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !running || !state.status.write_armed || !!button.dataset.busy;
+  $("armToggle").disabled = !available || !!$("armToggle").dataset.busy;
+  for (const button of document.querySelectorAll("[data-needs-runtime]")) button.disabled = !available || !!button.dataset.busy;
+  for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !available || !state.status.write_armed || !!button.dataset.busy;
   $("plannerSave").disabled=running;
   $("profileSave").disabled = running || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
 }
