@@ -15,7 +15,7 @@ function applyFields(page,fields){
   if(page==="planner"){$("scheduleEditor").hidden=plannerKind()!=="schedule";$("calendarEditor").hidden=plannerKind()!=="calendar";}
   if(page==="connection-edit"){
     networkKind();
-    if(fields.networkInterface&&fields.networkInterface!=="manual")applyNetworkInterface(fields.networkInterface);
+    if(fields.networkInterface&&fields.networkInterface!=="manual")applyNetworkInterface(fields.networkInterface,true);
     syncNetworkInputs();
   }
 }

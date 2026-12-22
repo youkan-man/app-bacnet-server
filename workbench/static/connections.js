@@ -68,12 +68,17 @@ function networkAddressHost(address,kind=$("networkTransport").value){
 function networkInterfaceAddress(item,port){
   return item.family==="ipv6"?"["+item.address+"]:"+port:item.address+"/"+item.prefix+":"+port;
 }
-function applyNetworkInterface(key=$("networkInterface").value){
+function applyNetworkInterface(key=$("networkInterface").value,preserveMatching=false){
   if(key==="manual")return false;
   const item=networkUI.interfaces.find(x=>x.family===$("networkTransport").value&&x.name+"|"+x.address===key);
   if(!item){$("networkInterface").value="manual";$("networkAddress").value="";syncNetworkInputs();return false;}
   $("networkInterface").value=key;
-  $("networkAddress").value=networkInterfaceAddress(item,$("networkAddress").value?networkPort():$("networkUDPPort").value||networkPort());syncNetworkInputs();
+  const address=$("networkAddress").value,prefix=(address.match(/\/(\d+)/)||[])[1];
+  if(!preserveMatching||networkAddressHost(address)!==item.address.toLowerCase()||
+    (item.family==="ipv4"&&prefix!==undefined&&Number(prefix)!==item.prefix)){
+    $("networkAddress").value=networkInterfaceAddress(item,address?networkPort():$("networkUDPPort").value||networkPort());
+  }
+  syncNetworkInputs();
   return true;
 }
 function matchNetworkInterface(name=null){
@@ -100,7 +105,7 @@ function networkKind(){
   toggleFields("networkHostField",ip);toggleFields("networkPrefixField",kind==="ipv4");toggleFields("networkUDPPortField",ip);toggleFields("networkAddressField",!ip);
   $("networkAddress").required=!ip;$("networkHost").required=ip;$("networkUDPPort").required=ip;
   $("networkHostLabel").textContent=kind==="ipv6"?"接続元IPv6":"接続元IPv4";
-  $("networkInterfaceRefresh").disabled=!ip;
+  $("networkInterfaceRefresh").disabled=!ip||Boolean($("networkInterfaceRefresh").dataset.busy);
   toggleFields("networkBBMDField",kind==="ipv4"&&mode==="foreign");toggleFields("networkTTLField",kind==="ipv4"&&mode==="foreign");
   toggleFields("networkPeersField",kind==="ipv4"&&mode==="bbmd");
   toggleFields("networkCIDRsField",ip&&$("networkRestrict").checked);

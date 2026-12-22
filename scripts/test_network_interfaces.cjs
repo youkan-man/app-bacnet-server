@@ -230,6 +230,16 @@ async function checkNetworkInterfaces(source,draftSource){
     equal($("networkAddress").value,"192.0.2.10/25:49001","changed NIC prefix is synchronized");
     equal(form.networkUI.dirty,true,"prefix update requires explicit save");
   }
+  {
+    const {$,form,applyFields}=fixture();
+    applyFields("connection-edit",{networkTransport:"ipv4",networkInterface:"eth0|192.0.2.10",networkAddress:"192.0.2.10:49031"});
+    equal($("networkPrefix").value,"","draft restoration does not invent a missing prefix");
+    equal(form.readNetworkForm().address,"192.0.2.10:49031","matching draft endpoint preserved exactly");
+    applyFields("connection-edit",{networkTransport:"ipv4",networkInterface:"eth0|192.0.2.10",networkAddress:"192.0.2.10:"});
+    equal($("networkUDPPort").value,"","incomplete draft port remains incomplete");
+    $("networkInterfaceRefresh").dataset.busy="true";form.networkKind();
+    equal($("networkInterfaceRefresh").disabled,true,"mode changes cannot reenable in-flight refresh");
+  }
   return checks;
 }
 
