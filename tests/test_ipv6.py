@@ -44,4 +44,4 @@ def test_ipv6_explicit_multicast_interface():
     with pytest.raises(ValueError):
         Network(transport='ipv6',address='[::1]:47808',allowed_networks=['127.0.0.0/8'])
     with pytest.raises(ValueError):
-        Network(mode='foreign',bbmd_address='192.0.2.4')
+        Network(mode='foreign',bbmd_address='192.0.2.4',allowed_networks=['127.0.0.0/8'])

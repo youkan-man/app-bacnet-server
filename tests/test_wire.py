@@ -111,6 +111,7 @@ async def test_inbound_write_block_and_destination_policy(peers):
         await client.write(Write(address=address,object_id="analog-output,1",value=26.0,priority=8,confirm="WRITE"))
     assert rejected.value.code == "bacnet_error"
     assert await client.read(Read(address=address,object_id="analog-output,1")) == 21.0
+    client.profile.network.allowed_networks = ["127.0.0.0/8"]
     with pytest.raises(WorkbenchError) as denied:
         await client.read(Read(address="8.8.8.8",object_id="device,1"))
     assert denied.value.code == "destination_denied"

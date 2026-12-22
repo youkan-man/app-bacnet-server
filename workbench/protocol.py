@@ -74,6 +74,9 @@ class Runtime:
         self.devices: OrderedDict[str, dict] = OrderedDict()
         self.stats = {"requests": 0, "failures": 0, "notifications": 0}
         self._process_identifier = 1
+        self._reconfiguring = False
+        self._generation = 0
+        self._active_operations: set[asyncio.Task] = set()
 
     @property
     def write_armed(self) -> bool:
@@ -83,7 +86,7 @@ class Runtime:
         _, saved = self.store.profile()
         profile = self.profile if self.app else saved
         return {
-            "role": self.role, "phase": self.phase, "wire_mode": "BACnet/SC" if profile.network.transport=="sc" else "BACnet/IPv6" if profile.network.transport=="ipv6" else "BACnet MS/TP" if profile.network.transport=="mstp" else "BACnet/IP",
+            "role": self.role, "phase": self.phase, "reconfiguring": self._reconfiguring, "wire_mode": "BACnet/SC" if profile.network.transport=="sc" else "BACnet/IPv6" if profile.network.transport=="ipv6" else "BACnet MS/TP" if profile.network.transport=="mstp" else "BACnet/IP",
             "transport_ready": self.transport_ready(),
             "secure_connect": self.sc_status(),
             "mstp": next((layer.status() for layer in self.app.link_layers.values() if hasattr(layer,"statistics")), None) if self.app else None,
@@ -115,6 +118,8 @@ class Runtime:
                 "failover_hub":self.profile.network.secure_connect.failover_hub}
 
     def _live(self) -> GuardedApplication:
+        if self._reconfiguring:
+            raise WorkbenchError("network_reconfiguring", "BACnet network is being changed; retry after it completes", 409, "not_sent")
         if self.app is None or self.phase != "running":
             raise WorkbenchError("not_running", "Start the BACnet runtime first", 409)
         if not self.transport_ready():
@@ -143,7 +148,7 @@ class Runtime:
             except (ValueError,OSError) as exc:
                 raise WorkbenchError("invalid_ipv6",str(exc),422) from exc
             ip=ipaddress.IPv6Address(address.addrTuple[0])
-            if not any(ip in ipaddress.ip_network(n) for n in profile.network.allowed_networks):
+            if profile.network.allowed_networks and not any(ip in ipaddress.ip_network(n) for n in profile.network.allowed_networks):
                 raise WorkbenchError("destination_denied","Destination is outside configured IPv6 networks",403)
             return address
         if "/" in value or value.count(":") > 1:
@@ -156,89 +161,117 @@ class Runtime:
         except ValueError as exc:
             raise WorkbenchError("invalid_address", "Invalid BACnet IPv4 destination", 422) from exc
         allowed = [ipaddress.ip_network(cidr) for cidr in profile.network.allowed_networks]
+        from .networking import interfaces
+        local_networks = [ipaddress.ip_network(f"{row['address']}/{row['prefix']}", strict=False)
+                          for row in interfaces() if row["family"] == "ipv4"]
         is_broadcast = ip == ipaddress.IPv4Address("255.255.255.255") or any(
-            n.prefixlen < 31 and ip == n.broadcast_address for n in allowed)
+            n.version == 4 and n.prefixlen < 31 and ip == n.broadcast_address for n in [*allowed, *local_networks])
         if is_broadcast and not (broadcast and profile.network.allow_broadcast):
             raise WorkbenchError("broadcast_disabled", "Broadcast requires explicit discovery permission", 403)
-        if not any(ip in network for network in allowed):
+        if allowed and not any(ip in network for network in allowed):
             raise WorkbenchError("destination_denied", "Destination is outside configured allowed networks", 403)
         return Address(value)
 
     async def resolve_target(self,value,broadcast=False):
-        target=self.target(value,broadcast)
-        if self.profile and self.profile.network.transport=="ipv6" and not isinstance(target,LocalBroadcast):
-            layer=next(iter(self._live().link_layers.values()))
+        from .networking import resolve_endpoint
+        app = self._live()
+        generation = self._generation
+        if value not in (None, "*") and self.profile.network.transport in {"ipv4","ipv6"}:
             try:
-                return await layer.resolver.resolve_ip(target,self.profile.network.timeout_seconds)
+                candidates=await resolve_endpoint(value,self.profile.network.transport,self.profile.network.timeout_seconds)
+            except ValueError as exc:
+                raise WorkbenchError("invalid_address",str(exc),422) from exc
+            target=None
+            error=None
+            for candidate in candidates:
+                try:
+                    target=self.target(candidate,broadcast)
+                    break
+                except WorkbenchError as exc:
+                    error=exc
+            if target is None:
+                raise error or WorkbenchError("destination_denied","No permitted DNS address",403)
+        else:
+            target=self.target(value,broadcast)
+        if self.profile and self.profile.network.transport=="ipv6" and not isinstance(target,LocalBroadcast):
+            layer=next(iter(app.link_layers.values()))
+            try:
+                target=await layer.resolver.resolve_ip(target,self.profile.network.timeout_seconds)
             except asyncio.TimeoutError as exc:
                 raise WorkbenchError("ipv6_resolution_timeout","IPv6 VMAC resolution timed out",504,"no_response") from exc
+        if generation != self._generation or app is not self._live():
+            raise WorkbenchError("network_changed","BACnet network changed during address resolution",409,"not_sent")
         return target
 
     async def start(self) -> dict:
         async with self._lifecycle:
-            if self.app:
-                return self.status()
-            self.phase, self.last_error = "starting", None
-            _, profile = self.store.profile()
-            app = None
-            try:
-                register_vendors(profile)
-                points = [build_point(profile, point) for point in profile.objects] if self.role == "server" else []
-                if self.role == "server":
-                    points.extend(build_managed(profile,self.store))
-                args = Namespace(
-                    vendoridentifier=profile.device.vendor_id, instance=profile.device.instance,
-                    name=profile.device.name, address=profile.network.address,
-                    network=profile.network.network_number,
-                    foreign=profile.network.bbmd_address if profile.network.mode == "foreign" else None,
-                    ttl=profile.network.foreign_ttl,
-                    bbmd=profile.network.bbmd_peers if profile.network.mode == "bbmd" else None,
-                )
-                if profile.network.transport=="mstp":
-                    app=build_mstp_application(GuardedApplication,profile,self.mstp_helper)
-                elif profile.network.transport=="sc":
-                    app=build_sc_application(GuardedApplication,profile,self.credentials)
-                elif profile.network.transport=="ipv6":
-                    app=build_ipv6_application(GuardedApplication,profile)
-                else:
-                    app=GuardedApplication.from_args(args)
-                app.accept_network_writes = profile.device.accept_network_writes and self.role == "server"
-                app.event_sink = self.store.event
-                app.workbench_profile=profile
-                app._created_objects=set()
-                app.device_object.vendorIdentifier = profile.device.vendor_id
-                app.device_object.description = profile.device.description
-                app.device_object.modelName = "BACnet Workbench"
-                app.device_object.applicationSoftwareVersion = "0.3.0"
-                for point in points:
-                    app.add_object(point)
-                async with asyncio.timeout(profile.network.timeout_seconds):
-                    for layer in app.link_layers.values():
-                        if hasattr(layer,"statistics"):
-                            await layer.ready()
-                        elif hasattr(layer,"connector"):
-                            await layer.connector.ready()
-                        else:
-                            await layer.server.ready()
-                            if hasattr(layer,"_registration_event"):
-                                await layer._registration_event.wait()
-                self.app, self.profile = app, profile
-                self.phase, self.started = "running", time.monotonic()
-                self.store.event("runtime.started", {"role": self.role, "address": profile.network.address})
-                return self.status()
-            except BaseException as exc:
-                if app:
-                    try:
-                        await self._release_objects(app)
-                    finally:
-                        await self._close_application(app)
-                self.phase, self.last_error = "error", str(exc)[:512]
-                self.store.event("runtime.failed", {"message": self.last_error})
-                if isinstance(exc, asyncio.CancelledError):
-                    raise
-                if isinstance(exc, WorkbenchError):
-                    raise
-                raise WorkbenchError("startup_failed", self.last_error or type(exc).__name__, 422) from exc
+            return await self._start_locked()
+
+    async def _start_locked(self, profile=None) -> dict:
+        if self.app:
+            return self.status()
+        self._generation += 1
+        self.phase, self.last_error = "starting", None
+        profile = profile or self.store.profile()[1]
+        app = None
+        try:
+            register_vendors(profile)
+            points = [build_point(profile, point) for point in profile.objects] if self.role == "server" else []
+            if self.role == "server":
+                points.extend(build_managed(profile,self.store))
+            args = Namespace(
+                vendoridentifier=profile.device.vendor_id, instance=profile.device.instance,
+                name=profile.device.name, address=profile.network.address,
+                network=profile.network.network_number,
+                foreign=profile.network.bbmd_address if profile.network.mode == "foreign" else None,
+                ttl=profile.network.foreign_ttl,
+                bbmd=profile.network.bbmd_peers if profile.network.mode == "bbmd" else None,
+            )
+            if profile.network.transport=="mstp":
+                app=build_mstp_application(GuardedApplication,profile,self.mstp_helper)
+            elif profile.network.transport=="sc":
+                app=build_sc_application(GuardedApplication,profile,self.credentials)
+            elif profile.network.transport=="ipv6":
+                app=build_ipv6_application(GuardedApplication,profile)
+            else:
+                app=GuardedApplication.from_args(args)
+            app.accept_network_writes = profile.device.accept_network_writes and self.role == "server"
+            app.event_sink = self.store.event
+            app.workbench_profile=profile
+            app._created_objects=set()
+            app.device_object.vendorIdentifier = profile.device.vendor_id
+            app.device_object.description = profile.device.description
+            app.device_object.modelName = "BACnet Workbench"
+            app.device_object.applicationSoftwareVersion = "0.3.1"
+            for point in points:
+                app.add_object(point)
+            async with asyncio.timeout(profile.network.timeout_seconds):
+                for layer in app.link_layers.values():
+                    if hasattr(layer,"statistics"):
+                        await layer.ready()
+                    elif hasattr(layer,"connector"):
+                        await layer.connector.ready()
+                    else:
+                        await layer.server.ready()
+                        if hasattr(layer,"_registration_event"):
+                            await layer._registration_event.wait()
+            self.app, self.profile = app, profile
+            self.phase, self.started = "running", time.monotonic()
+            self.store.event("runtime.started", {"role": self.role, "address": profile.network.address})
+            return self.status()
+        except BaseException as exc:
+            if app:
+                try:
+                    await self._release_objects(app)
+                finally:
+                    await self._close_application(app)
+            self.phase, self.last_error = "error", str(exc)[:512]
+            self.store.event("runtime.failed", {"message": self.last_error})
+            if isinstance(exc, asyncio.CancelledError):
+                raise
+            if isinstance(exc, WorkbenchError):
+                raise
+            raise WorkbenchError("startup_failed", self.last_error or type(exc).__name__, 422) from exc
 
     @staticmethod
     async def _close_application(app):
@@ -266,26 +299,76 @@ class Runtime:
 
     async def stop(self) -> dict:
         async with self._lifecycle:
-            self.phase = "stopping"
-            self.armed_until = 0.0
-            tasks = list(self._tasks.values())
-            for task in tasks:
-                task.cancel()
-            if tasks:
+            return await self._stop_locked()
+
+    async def _stop_locked(self) -> dict:
+        self._generation += 1
+        self.phase = "stopping"
+        self.armed_until = 0.0
+        tasks = list(self._tasks.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            try:
+                await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), 5)
+            except asyncio.TimeoutError:
+                pass
+        self._tasks.clear()
+        if self.app:
+            try:
+                await self._release_objects(self.app)
+            finally:
+                await self._close_application(self.app)
+                self.app = None
+        self.phase = "stopped"
+        self.store.event("runtime.stopped", {})
+        return self.status()
+
+    async def reconfigure(self, request):
+        async with self._lifecycle:
+            revision, original = self.store.profile()
+            if revision != request.expected_revision:
+                raise WorkbenchError("revision_conflict","Reload network settings before applying",409)
+            candidate=Profile.model_validate({**original.model_dump(mode="json"),
+                                             "network":request.network.model_dump(mode="json")})
+            was_running=self.app is not None
+            if candidate.network == original.network and (was_running == request.start):
+                return {"revision":revision,"network":candidate.network.model_dump(mode="json"),"status":self.status(),"changed":False}
+            self._reconfiguring=True
+            try:
+                # Do not interrupt an in-flight write or silently resend it on a new endpoint.
+                pending=[t for t in self._active_operations if not t.done()]
+                if pending:
+                    done,remaining=await asyncio.wait(pending,timeout=original.network.timeout_seconds+1)
+                    if remaining:
+                        raise WorkbenchError("network_busy","Outstanding BACnet requests have not completed",409)
                 try:
-                    await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), 5)
-                except asyncio.TimeoutError:
-                    pass
-            self._tasks.clear()
-            if self.app:
-                try:
-                    await self._release_objects(self.app)
-                finally:
-                    await self._close_application(self.app)
-                    self.app = None
-            self.phase = "stopped"
-            self.store.event("runtime.stopped", {})
-            return self.status()
+                    await self._stop_locked()
+                    self.devices.clear()
+                    self.subscriptions.clear()
+                    if request.start:
+                        await self._start_locked(candidate)
+                    new_revision=self.store.save_profile(candidate,revision)
+                except BaseException as failure:
+                    if self.app is not None:
+                        await self._stop_locked()
+                    rollback="previous settings retained; runtime remains stopped"
+                    if was_running:
+                        try:
+                            await self._start_locked(original)
+                            rollback="previous settings and BACnet connection restored"
+                        except Exception as restore_error:
+                            rollback="previous settings retained, but reconnect failed: "+str(restore_error)
+                    self.store.event("network.apply_failed",{"error":str(failure)[:512],"rollback":rollback})
+                    if isinstance(failure,asyncio.CancelledError):
+                        raise
+                    raise WorkbenchError("network_apply_failed",f"{failure}; {rollback}",422) from failure
+                self.store.event("network.applied",{"revision":new_revision,"transport":candidate.network.transport,
+                                                  "address":candidate.network.address,"started":request.start})
+            finally:
+                self._reconfiguring=False
+            return {"revision":new_revision,"network":candidate.network.model_dump(mode="json"),
+                    "status":self.status(),"changed":True}
 
     async def save(self, profile: Profile, expected_revision: int) -> int:
         async with self._lifecycle:
@@ -315,9 +398,14 @@ class Runtime:
         if mutation:
             self.require_write()
         self.stats["requests"] += 1
+        task=asyncio.current_task()
+        generation=self._generation
+        self._active_operations.add(task)
         try:
             async with asyncio.timeout(self.profile.network.timeout_seconds):
                 async with self._requests:
+                    if generation != self._generation or self._reconfiguring:
+                        raise WorkbenchError("network_changed","Network changed before request transmission",409,"not_sent")
                     if mutation:
                         self.require_write()  # May expire while waiting for a slot.
                     result = await operation()
@@ -346,6 +434,8 @@ class Runtime:
             self.stats["failures"] += 1
             self.store.event(name + ".failed", {**details, "error": str(exc)[:512]})
             raise WorkbenchError("invalid_operation", str(exc)[:512], 422) from exc
+        finally:
+            self._active_operations.discard(task)
 
     def display_peer(self,source):
         if self.profile.network.transport=="ipv6":

@@ -25,6 +25,7 @@ from .protocol import Runtime
 from .security import BrowserBoundary
 from .settings import Settings
 from .store import Store
+from .networking import NetworkApply, Destination, DestinationUpdate, Destinations, interfaces
 
 
 class ProfileUpdate(Model):
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
         database = store or Store(settings.state_dir / "workbench.sqlite3", initial_profile(settings))
         runtime = Runtime(database, settings.role, settings.sc_credentials_dir, settings.mstp_helper)
         app.state.store, app.state.runtime = database, runtime
+        app.state.destinations = Destinations(database)
         app.state.streams = 0
         if settings.autostart:
             try:
@@ -114,6 +116,33 @@ def create_app(settings: Settings | None = None, store: Store | None = None) -> 
     @app.get("/api/status")
     async def status(request: Request):
         return {**request.app.state.runtime.status(), "version": __version__}
+
+    @app.get("/api/network")
+    async def network_configuration(request: Request):
+        revision, profile = request.app.state.store.profile()
+        return {"revision":revision,"network":profile.network.model_dump(mode="json"),
+                "http":{"host":settings.host,"port":settings.port},"interfaces":interfaces(),
+                "status":request.app.state.runtime.status()}
+
+    @app.put("/api/network")
+    async def network_apply(value: NetworkApply, request: Request):
+        return await request.app.state.runtime.reconfigure(value)
+
+    @app.get("/api/connections")
+    async def connection_list(request: Request):
+        return {"items":request.app.state.destinations.items()}
+
+    @app.post("/api/connections")
+    async def connection_create(value: Destination, request: Request):
+        return request.app.state.destinations.save(value)
+
+    @app.put("/api/connections/{connection_id}")
+    async def connection_update(connection_id: str, value: DestinationUpdate, request: Request):
+        return request.app.state.destinations.save(value.destination,connection_id,value.expected_revision)
+
+    @app.delete("/api/connections/{connection_id}")
+    async def connection_delete(connection_id: str, request: Request, expected_revision:int=Query(...,ge=1)):
+        return request.app.state.destinations.delete(connection_id,expected_revision)
 
     @app.get("/api/mstp/statistics")
     async def mstp_statistics(request: Request):

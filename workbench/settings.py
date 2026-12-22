@@ -8,12 +8,12 @@ from pathlib import Path
 class Settings:
     role: str = "server"
     state_dir: Path = Path("state")
-    host: str = "127.0.0.1"
+    host: str = "0.0.0.0"
     port: int = 8080
     sc_credentials_dir: Path | None = None
     mstp_helper: Path = Path("/usr/local/bin/bacnet-mstp-bridge")
     autostart: bool = False
-    allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "[::1]")
+    allowed_hosts: tuple[str, ...] = ("*",)
     allowed_origins: tuple[str, ...] = ()
 
     def __post_init__(self):
@@ -28,13 +28,13 @@ class Settings:
         return cls(
             role=selected,
             state_dir=Path(os.getenv("WORKBENCH_STATE_DIR", "state")),
-            host=os.getenv("WORKBENCH_HOST", "127.0.0.1"),
+            host=os.getenv("WORKBENCH_HOST", "0.0.0.0"),
             port=int(os.getenv("WORKBENCH_PORT", "8081" if selected == "client" else "8080")),
             sc_credentials_dir=Path(os.environ["WORKBENCH_SC_CREDENTIALS_DIR"]) if os.getenv("WORKBENCH_SC_CREDENTIALS_DIR") else None,
             mstp_helper=Path(os.getenv("WORKBENCH_MSTP_HELPER", "/usr/local/bin/bacnet-mstp-bridge")),
             autostart=os.getenv("BACNET_AUTOSTART", "false").lower() == "true",
             allowed_hosts=tuple(x.strip() for x in os.getenv(
-                "WORKBENCH_ALLOWED_HOSTS", "127.0.0.1,localhost,[::1]").split(",") if x.strip()),
+                "WORKBENCH_ALLOWED_HOSTS", "*").split(",") if x.strip()),
             allowed_origins=tuple(x.strip() for x in os.getenv(
                 "WORKBENCH_ALLOWED_ORIGINS", "").split(",") if x.strip()),
         )
