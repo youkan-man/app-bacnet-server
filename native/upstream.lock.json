@@ -1,0 +1,5 @@
+{
+  "repository": "https://github.com/bacnet-stack/bacnet-stack",
+  "commit": "545e500ec51c059cfc570654d4d3b41d0cabffa0",
+  "license_notice": "Upstream files retain their SPDX notices. Linux MS/TP port: GPL-2.0-or-later WITH GCC-exception-2.0; other files include MIT. See upstream license files in the distributed source archive."
+}
