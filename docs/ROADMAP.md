@@ -34,3 +34,10 @@ This repository has no approved formal Baseline or independent review sign-off.
 Tested, bounded changes are merged after CI; the overall standard scope does not
 block delivery of verified work. No production deployment or unrelated infrastructure
 repair is performed.
+
+## Dynamic connections
+Web exposure is no longer tied to loopback or the BACnet bind. Named target
+CRUD, current host interfaces, per-request DNS and serialized BACnet-only rebind
+with restoration on failure are implemented. No login/permissions were added.
+This does not configure host NICs/VLANs/VPN routes or claim simultaneous multi-port
+BACnet routing. Those require distinct design and qualification.

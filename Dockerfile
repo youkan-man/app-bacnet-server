@@ -20,7 +20,7 @@ COPY --from=native /opt/mstp /usr/local
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     WORKBENCH_STATE_DIR=/var/lib/bacnet \
-    WORKBENCH_HOST=127.0.0.1 WORKBENCH_PORT=8080
+    WORKBENCH_HOST=0.0.0.0 WORKBENCH_PORT=8080
 USER 10001:10001
 EXPOSE 8080/tcp 47808/udp
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

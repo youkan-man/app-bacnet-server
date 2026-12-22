@@ -38,3 +38,9 @@ dialog{width:min(560px,calc(100% - 32px));border:1px solid var(--line);border-ra
 /* Identifiers must remain readable even beside long event JSON summaries. */
 #eventRows td:first-child{min-width:52px;white-space:nowrap;overflow-wrap:normal}
 #eventRows td:nth-child(2){min-width:170px;white-space:nowrap;overflow-wrap:normal}
+
+#networkForm .toolbar+.toolbar{margin-top:16px}
+#networkForm input[type=checkbox]{flex:none}
+#destinationRows td:last-child{white-space:nowrap}
+#destinationRows td button+button{margin-left:6px}
+#httpOrigin,#httpBind{overflow-wrap:anywhere}

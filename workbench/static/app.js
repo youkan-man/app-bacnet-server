@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const titles = {devices:"デバイス",objects:"オブジェクト",subscriptions:"COV監視",services:"サービス実行",profile:"プロファイル",catalog:"機能カタログ",events:"操作・通知履歴",alarms:"アラーム",planner:"スケジュール",history:"トレンドログ",files:"ファイル",security:"証明書・保全"};
+const titles = {connections:"接続・ネットワーク",devices:"デバイス",objects:"オブジェクト",subscriptions:"COV監視",services:"サービス実行",profile:"プロファイル",catalog:"機能カタログ",events:"操作・通知履歴",alarms:"アラーム",planner:"スケジュール",history:"トレンドログ",files:"ファイル",security:"証明書・保全"};
 const state = {status:null,profile:null,revision:0,catalog:null,devices:[],objects:[],subscriptions:[],events:[],view:"devices",page:0,selected:null,objectGeneration:0,readGeneration:0,valueRevision:0,profileDirty:false,source:null,initialized:false};
 function node(tag, attrs, ...children) {
   const element = document.createElement(tag);
@@ -31,7 +31,7 @@ function apiMessage(data) {
 }
 async function api(path, method="GET", body, responseType="json") {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45000);
+  const timer = setTimeout(() => controller.abort(), path === "/api/network" && method === "PUT" ? 120000 : 45000);
   try {
     const options = {method,signal:controller.signal,headers:{"X-Workbench-Request":"1"}};
     if (body !== undefined) {
@@ -68,7 +68,7 @@ async function perform(button, label, action) {
 }
 function controls() {
   if (!state.status) return;
-  const running = state.status.phase === "running";
+  const running = state.status.phase === "running" && !state.status.reconfiguring;
   const available = running && state.status.transport_ready;
   const names = {running:"通信中",stopped:"停止中",starting:"起動中",stopping:"停止中",error:"起動エラー"};
   $("phase").textContent = running && !available ? "通信異常" : names[state.status.phase] || state.status.phase;
@@ -129,6 +129,7 @@ function showView(view, push=true) {
   if (view === "subscriptions") refreshSubscriptions().catch((e) => notice(e.message,true));
   if (view === "events") renderEvents();
   if (view === "catalog") renderCatalog();
+  if (view === "connections" && typeof loadNetwork === "function") loadNetwork().catch((e)=>notice(e.message,true));
 }
 $("navigation").addEventListener("click", (event) => {
   const button = event.target.closest("[data-view]");
@@ -190,7 +191,7 @@ $("deviceRows").addEventListener("click", (event) => {
   perform($("browseButton"),"取得中…",browseRemote);
 });
 function sourceAddress() {
-  return $("objectSource").value === "local" ? state.status.network.address.replace(/\/\d+(?=:|$)/,"") : $("browseAddress").value.trim();
+  return $("objectSource").value === "local" ? state.status.network.address.replace(/\/\d+(?=:|$)/,"").replace(/^0\.0\.0\.0(?=:|$)/,"127.0.0.1") : $("browseAddress").value.trim();
 }
 async function browseRemote() {
   const generation=++state.objectGeneration;

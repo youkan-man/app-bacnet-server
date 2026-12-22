@@ -26,7 +26,7 @@ class BrowserBoundary:
         async def reject(status, code, message):
             await JSONResponse({"error": {"code": code, "message": message}}, status_code=status)(scope, receive, send)
 
-        if not hostname or hostname.lower() not in self.hosts:
+        if not hostname or any(c in host for c in "/\\@\t\r\n ") or ("*" not in self.hosts and hostname.lower() not in self.hosts):
             return await reject(400, "untrusted_host", "Host is not allowed")
         origin = headers.get("origin")
         expected_origin = scope.get("scheme", "http") + "://" + host

@@ -66,13 +66,13 @@ class Network(Model):
     secure_connect: SecureConnectConfig | None = None
     ipv6_vmac: str = Field(default="0x010001", pattern=r"^0x[0-9a-fA-F]{6}$")
     ipv6_interface: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]{1,32}$")
-    address: str = Field(default="127.0.0.1:47808", min_length=1, max_length=128)
+    address: str = Field(default="0.0.0.0:47808", min_length=1, max_length=128)
     mode: Literal["normal", "foreign", "bbmd"] = "normal"
-    bbmd_address: str | None = Field(default=None, max_length=128)
+    bbmd_address: str | None = Field(default=None, max_length=256)
     bbmd_peers: list[str] = Field(default_factory=list, max_length=32)
     foreign_ttl: int = Field(default=60, ge=30, le=3600)
     network_number: int = Field(default=0, ge=0, le=65534)
-    allowed_networks: list[str] = Field(default_factory=lambda: ["127.0.0.0/8"], min_length=1, max_length=32)
+    allowed_networks: list[str] = Field(default_factory=list, max_length=32)
     allow_broadcast: bool = False
     timeout_seconds: float = Field(default=5.0, ge=0.5, le=30.0)
 
@@ -160,7 +160,7 @@ class Network(Model):
                 if address.startswith(("0x","[")) or "/" in address:
                     raise ValueError("BBMD destinations must be literal IPv4[:port]")
                 ip=ipaddress.IPv4Address(address.split(":")[0])
-                if ip.is_multicast or ip.is_unspecified or not any(ip in ipaddress.ip_network(n) for n in self.allowed_networks):
+                if ip.is_multicast or ip.is_unspecified or (self.allowed_networks and not any(ip in ipaddress.ip_network(n) for n in self.allowed_networks)):
                     raise ValueError("BBMD destination is outside allowed networks")
         return self
 
@@ -272,7 +272,7 @@ class Profile(Model):
 
 
 class Read(Model):
-    address: str = Field(min_length=1, max_length=128)
+    address: str = Field(min_length=1, max_length=256)
     object_id: str = Field(min_length=3, max_length=96)
     property_id: str | int = "present-value"
     array_index: int | None = Field(default=None, ge=0, le=4_294_967_295)
@@ -297,7 +297,7 @@ class Write(Read):
 
 
 class Discover(Model):
-    address: str | None = Field(default=None, max_length=128)
+    address: str | None = Field(default=None, max_length=256)
     low: int | None = Field(default=None, ge=0, le=MAX_INSTANCE)
     high: int | None = Field(default=None, ge=0, le=MAX_INSTANCE)
     timeout: float = Field(default=2.0, ge=0.5, le=10.0)
@@ -312,14 +312,14 @@ class Discover(Model):
 
 
 class Subscription(Model):
-    address: str = Field(min_length=1, max_length=128)
+    address: str = Field(min_length=1, max_length=256)
     object_id: str = Field(min_length=3, max_length=96)
     lifetime: int = Field(default=120, ge=30, le=3600)
     confirmed: bool = True
 
 
 class ServiceRequest(Model):
-    address: str = Field(min_length=1, max_length=128)
+    address: str = Field(min_length=1, max_length=256)
     service: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9]{0,80}Request$")
     parameters: dict[str, Any] = Field(default_factory=dict)
     confirm: str | None = None
@@ -335,7 +335,7 @@ def default_profile(role: str) -> Profile:
     return Profile(
         device=Device(instance=100002 if client else 100001,
                       name="Workbench Client" if client else "Workbench Server"),
-        network=Network(address="127.0.0.1:47809" if client else "127.0.0.1:47808"),
+        network=Network(address="0.0.0.0:47809" if client else "0.0.0.0:47808"),
         objects=[] if client else [
             Point(identifier="analog-input,1", name="Zone temperature",
                   properties={"present-value": 22.4, "units": "degrees-celsius",

@@ -36,12 +36,21 @@ BACnet devices. One pinned core avoids divergent codecs and security rules.
 
 ## Safety boundary
 
-Default HTTP and BACnet bindings are loopback. Outbound destinations must match
-explicit configured IPv4/IPv6 CIDRs. Broadcast is opt-in. HTTP has Host/Origin checks,
-JSON-only mutation requests, a CSRF-resistant custom header, body limits and a
-same-origin CSP. The console has no login, account/session or role-based access
-control. All callers can use the same operations; deployment must restrict network
-reachability. Do not expose the console or BACnet/UDP directly to the Internet.
+HTTP binds all IPv4 interfaces by default and accepts ordinary LAN Host names.
+BACnet binding and remote target selection are independent. No account or user
+permission check is added. Origin checks, bounded JSON, constant intent headers
+and explicit write confirmation remain input/operation safeguards.
+
+networking.py owns endpoint parsing, per-request DNS resolution, host-interface
+observation and a persistent destination registry separate from device profiles.
+The browser selects a destination locally; it does not globally reroute another
+operator's request. Empty allowed_networks means no CIDR restriction.
+
+Runtime owns serialized network reconfiguration under its lifecycle lock. New
+requests are rejected during replacement, in-flight operations are drained without
+replay, the candidate transport is opened before profile commit, and failure
+restores the old configuration/runtime where possible. COV and volatile objects
+are explicitly released. Web settings and the listener remain unchanged.
 
 ## Verification
 

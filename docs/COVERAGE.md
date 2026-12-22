@@ -25,6 +25,7 @@ separate properties. /api/catalog reports installed codecs and real handlers.
 |Vendor extensions|Declarative proprietary object/property IDs and primitive types|Discovery-learned vendor ID and typed read/write|
 |Console access|No login or user permissions; all callers have the same operations|Account-free API access, removed endpoints/assets, two-browser shared write state|
 |Audit and snapshots|HMAC chain/checkpoint; transactional Workbench snapshot restore|DB modification/tail/checkpoint detection, retention, restart, invalid restore rollback|
+|Dynamic network selection|LAN HTTP independent of local BACnet interfaces; named destinations, per-request DNS, rollback on failed rebind|Real UDP peers and LAN HTTP/browser tests; OS/VPN routing must already exist|
 |GUI and Docker|Japanese desktop/mobile; direct access and dedicated operator pages|Browser flows/screenshots and non-root/read-only container checks|
 
 ## Deliberate limits

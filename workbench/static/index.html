@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js" defer></script>
   <script src="/static/mstp.js" defer></script>
+  <script src="/static/connections.js" defer></script>
   <script src="/static/value_formats.js" defer></script>
   <script src="/static/snapshot_transport.js" defer></script>
   <script src="/static/operations.js" defer></script>
@@ -22,6 +23,7 @@
     </div>
     <span id="role" class="role">接続確認中</span>
     <nav id="navigation">
+      <button data-view="connections"><span aria-hidden="true">⇄</span>接続・ネットワーク</button>
       <button data-view="devices"><span aria-hidden="true">◉</span>デバイス</button>
       <button data-view="objects"><span aria-hidden="true">▦</span>オブジェクト</button>
       <button data-view="subscriptions"><span aria-hidden="true">∿</span>COV監視</button>
@@ -57,6 +59,57 @@
     <div id="notice" class="notice" role="status" aria-live="polite" hidden>
       <span id="noticeText"></span><button id="noticeClose" aria-label="通知を閉じる">×</button>
     </div>
+
+        <section id="view-connections" class="view" hidden>
+      <div class="toolbar panel">
+        <span>Web公開 <strong id="httpBind">—</strong></span>
+        <span>ブラウザーURL <strong id="httpOrigin">—</strong></span>
+        <button id="networkReload">通信設定・インターフェースを再取得</button>
+      </div>
+      <div class="tablebar"><h2>BACnet側の通信設定</h2><span id="networkRevision" class="count"></span></div>
+      <form id="networkForm" class="panel">
+        <div class="toolbar">
+          <label>通信方式<select id="networkTransport"><option value="ipv4">BACnet/IP IPv4</option><option value="ipv6">BACnet/IP IPv6</option><option value="sc">BACnet/SC</option><option value="mstp">MS/TP</option></select></label>
+          <label class="grow">アプリホスト側のインターフェース<select id="networkInterface"><option value="manual">手入力</option></select></label>
+          <label class="grow"><span id="bindLabel">ローカルIPv4/プレフィックス:UDPポート</span><input id="networkAddress" required spellcheck="false"></label>
+          <label>Network番号<input id="networkNumber" type="number" min="0" max="65534" value="0"></label>
+          <label>タイムアウト（秒）<input id="networkTimeout" type="number" min="0.5" max="30" step="0.5" value="5"></label>
+        </div>
+        <div id="ipNetworkFields" class="toolbar">
+          <label class="check"><input id="networkBroadcast" type="checkbox">ブロードキャスト探索を許可</label>
+          <label>IPモード<select id="networkMode"><option value="normal">通常</option><option value="foreign">Foreign Device</option><option value="bbmd">BBMD</option></select></label>
+          <label class="grow">BBMD接続先<input id="networkBBMD" placeholder="192.168.20.5:47808" spellcheck="false"></label>
+          <label>登録期間（秒）<input id="networkTTL" type="number" min="30" max="3600" value="60"></label>
+          <label class="grow">BBMDピア（カンマ区切り）<input id="networkPeers" spellcheck="false"></label>
+        </div>
+        <div id="scNetworkFields" class="toolbar" hidden>
+          <label class="grow">主WSSハブ<input id="networkHub" placeholder="wss://192.168.20.5:47811" spellcheck="false"></label>
+          <label class="grow">予備WSSハブ<input id="networkFailover" spellcheck="false"></label>
+          <label class="grow">Device UUID<input id="networkUUID" spellcheck="false"></label>
+        </div>
+        <div id="serialNetworkFields" class="toolbar" hidden>
+          <label class="grow">シリアルデバイス<input id="networkSerial" value="/dev/bacnet-mstp" spellcheck="false"></label>
+          <label>通信速度<select id="networkBaud"><option>9600</option><option>19200</option><option selected>38400</option><option>57600</option><option>115200</option></select></label>
+          <label>最大マスターMAC<input id="networkMaster" type="number" min="0" max="127" value="127"></label>
+          <label>最大情報フレーム<input id="networkFrames" type="number" min="1" max="255" value="1"></label>
+        </div>
+        <div class="toolbar">
+          <label class="check"><input id="networkRestrict" type="checkbox">宛先CIDRを制限する</label>
+          <label class="grow">許可CIDR（空欄は制限なし）<input id="networkCIDRs" spellcheck="false" disabled></label>
+          <label class="check"><input id="networkStart" type="checkbox" checked>適用後にBACnet通信を開始</label>
+          <button id="networkApply" class="primary">通信設定を適用</button>
+        </div>
+      </form>
+      <div class="tablebar"><h2>保存した接続先</h2><button id="destinationReload">一覧を更新</button></div>
+      <form id="destinationForm" class="toolbar panel">
+        <label class="grow">名前<input id="destinationName" required maxlength="128"></label>
+        <label>方式<select id="destinationTransport"><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option><option value="sc">SC</option><option value="mstp">MS/TP</option></select></label>
+        <label class="grow">接続先アドレス・DNS名／MAC<input id="destinationAddress" required maxlength="256" spellcheck="false" placeholder="192.168.20.30:47808"></label>
+        <label>Device ID（任意）<input id="destinationInstance" type="number" min="0" max="4194302"></label>
+        <button id="destinationSave" class="primary">接続先を保存</button><button id="destinationNew" type="button">新規</button>
+      </form>
+      <div class="tablewrap panel"><table><thead><tr><th>名前</th><th>方式</th><th>接続先</th><th>Device ID</th><th>操作</th></tr></thead><tbody id="destinationRows"></tbody></table><p id="destinationsEmpty" class="empty">保存した接続先はありません。アドレスの直接入力でも操作できます。</p></div>
+    </section>
 
     <section id="view-devices" class="view">
       <form id="discoveryForm" class="toolbar panel">

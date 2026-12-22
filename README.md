@@ -29,7 +29,8 @@ docker compose -f compose.yaml -f compose.mstp.yaml up --build -d
 
 ## 起動
 
-Linux Docker Engine／Composeを使用します。初期状態はHTTP・BACnetともloopback、通信は手動開始、ネットワークからの書込みは拒否です。
+Linux Docker Engine／Composeを使用します。HTTPは既定で `0.0.0.0:8080` に公開します。BACnetは別のUDPエンドポイント
+`0.0.0.0:47808` を持ち、通信は手動開始、ネットワークからの書込みは初期状態で拒否です。
 
 ```bash
 git clone --branch main https://github.com/youkan-man/app-bacnet-server.git
@@ -37,7 +38,8 @@ cd app-bacnet-server
 docker compose up --build -d
 ```
 
-GUIは `http://127.0.0.1:8080`、初期Device IDは100001、BACnet/UDPは `127.0.0.1:47808` です。「通信を開始」を押します。クライアント版は別リポジトリで起動し、GUI8081／UDP47809／Device ID100002を使います。
+GUIは `http://<アプリホストのIP>:8080`（同一ホストでは `http://127.0.0.1:8080`）、
+初期Device IDは100001です。Webの公開先とBACnetの接続先は別に設定します。「通信を開始」を押します。クライアント版は別リポジトリで起動し、GUI8081／UDP47809／Device ID100002を使います。
 
 初期オブジェクトは室温Analog Input、設定温度Analog Output、運転Binary Value、運転モードMulti-state Valueです。優先順位配列とNullによる解除を利用できます。値は試験用に設定した値であり、通信成功や通知を模擬生成しません。
 
@@ -58,7 +60,9 @@ GUIは `http://127.0.0.1:8080`、初期Device IDは100001、BACnet/UDPは `127.0
 
 ログイン、アカウント、ユーザーロール、権限制御はありません。GUIを開くと操作画面が直接表示され、すべてのAPIを同じ条件で使用できます。初期アカウントの作成や認証用Composeは不要です。
 
-既定のloopback公開を維持してください。LANへ公開する場合は `WORKBENCH_HOST` と許可Host/Originを明示し、信頼できる閉域ネットワーク・ファイアウォールで到達範囲を限定してください。接続できる利用者は構成変更・証明書管理・バックアップ復元を含む全操作を実行できます。[SECURITY.md](docs/SECURITY.md) を参照してください。
+LANからそのままアクセスできます。`WORKBENCH_HOST` はWebのlisten先だけを変更し、
+BACnetのネットワークや宛先を制限しません。Host許可リストの既定値は `*` です。
+ログインを要求しませんが、閉域ネットワーク・ファイアウォールで到達範囲を管理してください。接続できる利用者は構成変更・証明書管理・バックアップ復元を含む全操作を実行できます。[SECURITY.md](docs/SECURITY.md) を参照してください。
 
 旧版の認証用Compose・アカウント作成CLIは削除されています。更新時は通常の `compose.yaml` のみで再構築してください。state volumeは削除不要です。旧アカウントファイルは読み込まず、既存の構成・File・TrendLog・監査履歴は変更しません。
 
@@ -70,9 +74,9 @@ GUIは `http://127.0.0.1:8080`、初期Device IDは100001、BACnet/UDPは `127.0
 
 ## ネットワーク
 
-IPv4では `network.address` にホストのIPv4／プレフィックス／UDPポート、`allowed_networks` に許可CIDRを指定します。ブロードキャストは `allow_broadcast: true` と探索先 `*` で明示します。Foreign Device／BBMD設定はloopbackで登録・配信を試験していますが、実サブネット間の相互運用は別途検証が必要です。
+IPv4では `network.address` にホストのIPv4／プレフィックス／UDPポート、`allowed_networks` は空配列が既定で宛先制限なしです。必要な場合だけ許可CIDRを指定します。ブロードキャストは `allow_broadcast: true` と探索先 `*` で明示します。Foreign Device／BBMD設定はloopbackで登録・配信を試験していますが、実サブネット間の相互運用は別途検証が必要です。
 
-IPv6は `transport: ipv6`、`address: "[::1]:47808"` 等、重複しない3バイトの `ipv6_vmac`、IPv6 CIDRを設定します。APIはIPv6アドレスから実BVLL要求でVMACを解決します。リンクローカル／マルチキャストには `ipv6_interface` を明示します。IPv6 Foreign Device／BBMDは未統合です。
+IPv6は `transport: ipv6`、`address: "[::1]:47808"` 等、重複しない3バイトの `ipv6_vmac` を設定します。CIDR制限は任意です。APIはIPv6アドレスから実BVLL要求でVMACを解決します。リンクローカル／マルチキャストには `ipv6_interface` を明示します。IPv6 Foreign Device／BBMDは未統合です。
 
 BACnet/SCは `transport: sc`、6バイトVMAC、永続Device UUID、許可CIDR内の `wss://literal-IP:port` ハブURIを指定します。SCでGUIの宛先となるのはVMACです。ハブ機能を本ツールがホストするわけではなく、既存のSCハブへ接続します。プロキシ環境変数による暗黙の転送は拒否します。
 
@@ -112,6 +116,39 @@ python scripts/browser_check.py
 python scripts/browser_operations.py
 ```
 
-CIは実UDP・IPv6・TLS/WebSocket、認証なしの全操作・Cookie非依存、永続化・整合性、ブラウザー操作・画像、Docker起動を検証します。実機・物理MS/TP・BTL適合試験の代替にはなりません。本番への自動デプロイ、mainへの自動マージは行いません。
+CIは実UDP・IPv6・TLS/WebSocket、認証なしの全操作・Cookie非依存、永続化・整合性、ブラウザー操作・画像、Docker起動を検証します。実機・物理MS/TP・BTL適合試験の代替にはなりません。本番ホストへの自動デプロイは行いません。検証済み変更はPRで確認してmainへ反映します。
 
 [対応表](docs/COVERAGE.md) / [残件](docs/ROADMAP.md) / [設計](docs/ARCHITECTURE.md) / [試験](docs/TESTING.md)
+
+## 動的接続先・通信インターフェース（0.3.1）
+
+「接続・ネットワーク」には、Web公開先、BACnet側のローカル通信設定、
+遠隔機器の接続先を別々に表示します。Webポートを変更せずに、アプリホストの
+別NIC・VPNインターフェース・ルート到達可能な遠隔BACnetネットワークを利用できます。
+
+「保存した接続先」に名前・方式・IP/DNS名またはMAC・任意のDevice IDを登録できます。
+追加・編集・削除は即時保存され、コンテナ再ビルド・アプリ再起動は不要です。
+「使用」はそのブラウザーの探索・参照・書込み・COV・アラーム・履歴・ファイル画面へ
+宛先を反映します。宛先だけの切替は通信を止めず、別ブラウザーを勝手に切り替えません。
+既存COVは元の機器を監視し続けます。書込み時には対象を再確認してください。
+
+IPv4/IPv6宛先はDNS名でも指定でき、各要求で再解決します。許可CIDRを指定した場合は
+解決後のIPに対して検査します。複数IPの中から許可される1つを選び、失敗した書込みを
+別のIPへ自動再送しません。SCの機器宛先はVMAC、ハブは従来どおりWSSのIP設定です。
+
+ローカルNIC・UDPポート・通信方式・BBMD・SCハブ・MS/TP設定の変更は、
+「通信設定を適用」でBACnetだけを再接続します。Webサーバーと開いている画面は維持します。
+進行中要求を待ち、COVを終了し、書込解除をリセットしてから新設定へ切り替えます。
+新しい通信が起動できない場合は保存済み設定を維持し、以前の通信が稼働していた場合は
+再接続を試みます。元のインターフェース自体が消えた場合などは、復旧失敗も明示します。
+再接続ではローカルオブジェクトを再作成するため、揮発値はプロファイル初期値へ戻ります。
+
+既存volumeの通信プロファイルは勝手に上書きしません。以前のloopback/CIDR設定がある場合も、
+この画面からNICを選び、不要な「宛先CIDRを制限する」を外して適用できます。
+接続先一覧はSQLiteに永続保存されます。現行Workbenchスナップショットには
+接続先一覧は含まれず、ネットワーク設定を含むプロファイル・File/TrendLogが対象です。
+
+NIC一覧はアプリが動作するネットワーク名前空間の実インターフェースです。
+遠隔機器のIPをローカルbind欄へ指定することはできません。遠隔ネットワークへの
+OSルート/VPN/ファイアウォールは別途必要で、Web公開先を変更しても自動作成されません。
+サブネット越えの探索には適切なBBMD/Foreign Device構成等が必要です。

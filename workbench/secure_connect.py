@@ -194,7 +194,7 @@ def build_sc_application(cls,profile,credentials: Credentials):
         raise WorkbenchError("sc_proxy_not_supported","Unset proxy environment variables for direct SC connections",422)
     config=profile.network.secure_connect
     for uri in [config.primary_hub,config.failover_hub]:
-        if uri and not any(ipaddress.ip_address(urlsplit(uri).hostname) in ipaddress.ip_network(cidr)
+        if uri and profile.network.allowed_networks and not any(ipaddress.ip_address(urlsplit(uri).hostname) in ipaddress.ip_network(cidr)
                            for cidr in profile.network.allowed_networks):
             raise WorkbenchError("hub_destination_denied","Hub address is outside configured allowed networks",403)
     device=DeviceObject(objectIdentifier=("device",profile.device.instance),objectName=profile.device.name,
