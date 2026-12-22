@@ -21,8 +21,10 @@ List pages do not contain editor forms or drawers. Device creation/edit, object
 creation/edit/details and connection edit have separate hash routes and one Back
 link. Back restores list state; direct object-detail and connection-edit routes
 load the selected context. Switching context cannot redirect an outstanding
-mutation. Outcomes occupy a reserved non-sticky slot so success/error messages do
-not displace the current action. No confirmation/unload modal or account UI exists.
+mutation. Outcomes occupy the non-sticky heading row (a compact reserved row on narrow
+screens), so success/error messages do not displace the current action. Server
+local connection settings are a primary route, without a Back link to itself.
+The local BACnet endpoint occupies a full mobile diagnostic row. No confirmation/unload modal or account UI exists.
 
 Certificates, backups, audit history and communication diagnostics are distinct
 tasks. Native MS/TP configuration is edited only in BACnet connection settings,

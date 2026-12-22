@@ -71,3 +71,5 @@ main{min-width:0;padding:24px 28px 40px}.page-heading{position:static;display:fl
   #hostRows td:nth-child(4):before{display:none}
   table.records .badge{font-size:14px}
 }
+
+@media(max-width:760px){.diagnostic-counters .diagnostic-address{grid-column:1/-1}}

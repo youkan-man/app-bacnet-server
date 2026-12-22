@@ -78,7 +78,11 @@ def main():
                             page.locator('#fileRead').click();expect(page.locator('#fileResult')).to_have_text('空調試験用ファイル')
                         elif view=='certificates':
                             expect(page.locator('#certificateMetadata')).to_contain_text('状態')
-                        elif view=='connections' and role=='server':expect(page.locator('#networkAddress')).to_have_value(f'127.0.0.1:{up[0]}')
+                        elif view=='connections' and role=='server':
+                            expect(page.locator('#networkAddress')).to_have_value(f'127.0.0.1:{up[0]}')
+                            # Server local settings are a primary task, not an editor
+                            # under a nonexistent server connection list.
+                            expect(page.locator('#pageBack')).not_to_be_visible()
                         capture(view+'-desktop')
                         page.set_viewport_size({'width':390,'height':844});capture(view+'-mobile')
                         page.set_viewport_size({'width':1440,'height':1000})

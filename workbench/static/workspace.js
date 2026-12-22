@@ -22,7 +22,8 @@ function navigateWorkspace(view,push=true,path=null){
   for(const link of document.querySelectorAll("#navigation [data-view]")){
     if(link.dataset.view===parent)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
   }
-  $("pageBack").parentElement.hidden=!pageRoutes[view];$("pageBack").hidden=!pageRoutes[view];$("pageBack").href="#"+parent;$("pageBack").textContent=parent==="objects"?"← オブジェクト一覧":parent==="hosting"?"← 公開デバイス一覧":"← "+(titles[parent]||parent);
+  const hasParent=Boolean(pageRoutes[view])&&!(isServer()&&view==="connection-edit");
+  $("pageBack").parentElement.hidden=!hasParent;$("pageBack").hidden=!hasParent;$("pageBack").href="#"+parent;$("pageBack").textContent=parent==="objects"?"← オブジェクト一覧":parent==="hosting"?"← 公開デバイス一覧":"← "+(titles[parent]||parent);
   const hash=path||view;routeState.hash=hash;
   if(push&&location.hash!=="#"+hash)history.pushState({view},"","#"+hash);
   document.body.classList.remove("menu-open");$("menuToggle").setAttribute("aria-expanded","false");
