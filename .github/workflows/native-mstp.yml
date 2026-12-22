@@ -1,0 +1,45 @@
+name: Native MS-TP build
+on:
+  push:
+    paths: ['native/**', '.github/workflows/native-mstp.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact source
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          git init .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          git fetch --depth=1 origin "$SOURCE_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Fetch exact upstream without credentials
+        run: |
+          mkdir -p artifacts upstream
+          revision=$(python3 -c "import json;print(json.load(open('native/upstream.lock.json'))['commit'])")
+          git -C upstream init .
+          git -C upstream remote add origin https://github.com/bacnet-stack/bacnet-stack.git
+          git -C upstream fetch --depth=1 origin "$revision"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$revision"
+          git -C upstream archive --format=tar.gz --prefix=upstream/ HEAD -o "$PWD/artifacts/bacnet-stack-source.tar.gz"
+      - name: Build isolated native helper
+        run: |
+          cmake -S native -B native-build -DBACNET_STACK_SOURCE="$PWD/upstream" -DCMAKE_BUILD_TYPE=Release
+          cmake --build native-build -j 4
+          cp native-build/bacnet-mstp-bridge artifacts/
+          cp native/upstream.lock.json artifacts/
+          ldd artifacts/bacnet-mstp-bridge
+      - name: Upload native source and binary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-mstp
+          path: artifacts/
+          retention-days: 7

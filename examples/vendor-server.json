@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "device": {
+    "instance": 390010,
+    "name": "Custom Vendor Test Server",
+    "vendor_id": 39001,
+    "accept_network_writes": false,
+    "description": "Local interoperability example; use an assigned Vendor ID for a real product"
+  },
+  "network": {
+    "address": "127.0.0.1:47808",
+    "mode": "normal",
+    "allowed_networks": [
+      "127.0.0.0/8"
+    ],
+    "allow_broadcast": false,
+    "timeout_seconds": 5
+  },
+  "objects": [
+    {
+      "identifier": "customSensor,1",
+      "name": "Custom quality sensor",
+      "commandable": true,
+      "properties": {
+        "present-value": 12,
+        "relinquish-default": 12,
+        "units": "degrees-celsius",
+        "cov-increment": 0.1,
+        "quality-index": 98.5
+      }
+    }
+  ],
+  "vendors": [
+    {
+      "vendor_id": 39001,
+      "properties": [
+        {
+          "name": "qualityIndex",
+          "identifier": 512,
+          "datatype": "real"
+        }
+      ],
+      "objects": [
+        {
+          "name": "customSensor",
+          "identifier": 128,
+          "base": "analog-value",
+          "properties": [
+            "qualityIndex"
+          ]
+        }
+      ]
+    }
+  ]
+}

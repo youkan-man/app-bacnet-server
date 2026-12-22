@@ -1,0 +1,4 @@
+services:
+  server:
+    environment:
+      WORKBENCH_SC_CREDENTIALS_DIR: /var/lib/bacnet/sc

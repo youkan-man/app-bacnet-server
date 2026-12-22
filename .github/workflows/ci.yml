@@ -1,0 +1,74 @@
+name: Workbench validation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact public commit without credentials
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          git init .
+          git remote add origin "https://github.com/$SOURCE_REPO.git"
+          git fetch --depth=1 origin "$SOURCE_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Set up Python 3.13 for BACnet/SC issuer verification
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - name: Install runtime and test dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -e '.[test]'
+          mkdir -p artifacts
+          .venv/bin/pip freeze > artifacts/environment.txt
+          .venv/bin/pip download --no-deps bacpypes3==0.2.2 ifaddr==0.2.0 -d artifacts/wheels
+      - name: Inspect protocol contract and JavaScript syntax
+        run: |
+          .venv/bin/python scripts/inspect_stack.py
+          node --check workbench/static/app.js
+          node --check workbench/static/operations.js
+          node scripts/test_value_formats.cjs
+          node scripts/test_snapshot_transport.cjs
+          .venv/bin/pip check
+      - name: Unit, API, and real BACnet UDP tests
+        run: .venv/bin/python -m pytest -q --junitxml=artifacts/pytest.xml
+      - name: Install browser and Japanese fonts
+        run: |
+          .venv/bin/python -m playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Browser interactions and screenshots
+        run: |
+          .venv/bin/python scripts/browser_check.py
+          .venv/bin/python scripts/browser_operations.py
+      - name: Container build and isolated startup
+        run: |
+          docker build -t bacnet-workbench:test .
+          docker run -d --name bacnet-ci --network host --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+            --tmpfs /var/lib/bacnet:rw,noexec,nosuid,uid=10001,gid=10001,size=32m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e WORKBENCH_PORT=18080 -e BACNET_AUTOSTART=true \
+            -e BACNET_ADDRESS=127.0.0.1:47981 bacnet-workbench:test
+          trap 'docker logs bacnet-ci > artifacts/container.log 2>&1; docker rm -f bacnet-ci' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/ready > artifacts/container-ready.json; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18080/ready
+          test "$(docker exec bacnet-ci id -u)" = "10001"
+      - name: Capture tested source
+        if: always()
+        run: git archive --format=zip HEAD -o artifacts/bacnet-server-source.zip
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bacnet-validation
+          path: artifacts/
+          retention-days: 7
