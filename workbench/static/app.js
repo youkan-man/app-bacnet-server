@@ -29,17 +29,18 @@ function apiMessage(data) {
   if (Array.isArray(data.detail)) return data.detail.map((d) => d.loc.join(".") + ": " + d.msg).join(" / ");
   return typeof data.detail === "string" ? data.detail : "要求に失敗しました";
 }
-async function api(path, method="GET", body) {
+async function api(path, method="GET", body, responseType="json") {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45000);
   try {
     const options = {method,signal:controller.signal,headers:{"X-Workbench-Request":"1"}};
     if (body !== undefined) {
-      options.body = JSON.stringify(body);
+      options.body = body instanceof Blob ? body : JSON.stringify(body);
       options.headers["Content-Type"] = "application/json";
     }
     const response = await fetch(path, options);
-    const data = await response.json();
+    const raw = await response.text();
+    const data = response.ok && responseType === "text" ? raw : JSON.parse(raw);
     if (response.status===401 && path!=="/api/auth/login") requireLogin();
     if (!response.ok) throw new Error(apiMessage(data));
     return data;
@@ -442,7 +443,10 @@ $("profileSave").addEventListener("click",()=>perform($("profileSave"),"保存�
   notice("プロファイルを保存しました。");await refreshStatus();
 }));
 function download(name,document) {
-  const url=URL.createObjectURL(new Blob([JSON.stringify(document,null,2)],{type:"application/json"}));
+  downloadText(name, JSON.stringify(document,null,2));
+}
+function downloadText(name, text) {
+  const url=URL.createObjectURL(new Blob([text],{type:"application/json"}));
   const a=node("a",{href:url,download:name});documentBodyAppend(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

@@ -1,0 +1,12 @@
+"use strict";
+const assert = require("node:assert/strict");
+const {inspect, restoreBody} = require("../workbench/static/snapshot_transport.js");
+const source = '{"format":"bacnet-workbench-snapshot-v1","sha256":"' + 'a'.repeat(64) + '","profile":{"x":21.0,"minus_zero":-0.0,"large":9007199254740993,"small":1e-07,"unicode":"日本語"}}';
+assert.notEqual(JSON.stringify(JSON.parse(source)), source);
+assert.equal(inspect(source).sha256, 'a'.repeat(64));
+assert.equal(restoreBody(source, 3), '{"snapshot":' + source + ',"expected_revision":3,"confirm":"RESTORE"}');
+assert.equal(restoreBody(source, 3).includes('9007199254740993'), true);
+for(const revision of [0,-1,1.1,"3",null,NaN,Number.MAX_SAFE_INTEGER+1]) assert.throws(()=>restoreBody(source,revision));
+for(const invalid of ['null','[]','{}',source+' {}',source.replace('snapshot-v1','snapshot-v9'),source.replace('a'.repeat(64),'broken'),source+',"injected":true']) assert.throws(()=>inspect(invalid));
+assert.throws(()=>inspect(' '.repeat(24*1024*1024+1)));
+console.log('Snapshot opaque-JSON transport checks passed.');

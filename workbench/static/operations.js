@@ -1,6 +1,6 @@
 "use strict";
 // Task-specific pages share transport/auth utilities, never emulate BACnet success.
-const operations = {alarms:[],alarmCursor:null,history:null,file:null,snapshot:null,plannerUnsupported:false};
+const operations = {alarms:[],alarmCursor:null,history:null,file:null,snapshot:null,snapshotGeneration:0,plannerUnsupported:false};
 const lines = (value) => value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
 const weekdays=["月曜日","火曜日","水曜日","木曜日","金曜日","土曜日","日曜日"];
 for(let i=0;i<7;i++)$("weeklyGrid").append(node("label",{},weekdays[i],node("textarea",{id:"weekly"+i,rows:5,placeholder:"08:00 = 21\n18:00 = null",spellcheck:"false","aria-label":weekdays[i]+"（時刻 = JSON値）"})));
@@ -191,17 +191,32 @@ $("fileWriteForm").addEventListener("submit",event=>{
 $("auditVerify").addEventListener("click",()=>perform($("auditVerify"),"検証中…",async()=>{
   const result=await api("/api/audit/verify");$("integrityResult").textContent=JSON.stringify(result,null,2);
 }));
-$("snapshotExport").addEventListener("click",()=>perform($("snapshotExport"),"取得中…",async()=>download("bacnet-snapshot.json",await api("/api/backup/export"))));
+$("snapshotExport").addEventListener("click",()=>perform($("snapshotExport"),"取得中…",async()=>{
+  const source=await api("/api/backup/export","GET",undefined,"text");
+  BACnetSnapshotTransport.inspect(source);
+  downloadText("bacnet-snapshot.json",source);
+}));
 $("snapshotFile").addEventListener("change",async()=>{
+  const generation=++operations.snapshotGeneration;
+  operations.snapshot=null;
   const file=$("snapshotFile").files[0];if(!file)return;
-  try{if(file.size>24*1024*1024)throw new Error("バックアップは24 MiB以下にしてください。");operations.snapshot=JSON.parse(await file.text());notice("復元ファイルを読み込みました: "+file.name);}
-  catch(error){operations.snapshot=null;notice(error.message,true);}
+  try{
+    if(file.size>24*1024*1024)throw new Error("バックアップは24 MiB以下にしてください。");
+    const source=await file.text();
+    const metadata=BACnetSnapshotTransport.inspect(source);
+    if(generation!==operations.snapshotGeneration)return;
+    operations.snapshot=Object.freeze({source,...metadata});
+    notice("復元ファイルを読み込みました: "+file.name);
+  }catch(error){if(generation===operations.snapshotGeneration){operations.snapshot=null;notice(error.message,true);}}
 });
 $("snapshotRestore").addEventListener("click",()=>perform($("snapshotRestore"),"確認中…",async()=>{
-  if(!operations.snapshot)throw new Error("復元するファイルを選択してください。");
+  const snapshot=operations.snapshot;
+  if(!snapshot)throw new Error("復元するファイルを選択し、読込み完了を確認してください。");
   if(state.status.phase==="running")throw new Error("復元前に通信を停止してください。");
-  if(!await confirmOperation("保存データを復元",{sha256:operations.snapshot.sha256,replace:"設定・ファイル・トレンドを置き換えます。監査履歴・認証情報は置き換えません。"},"復元"))return;
-  const latest=await api("/api/profile");const result=await api("/api/backup/restore","POST",{snapshot:operations.snapshot,expected_revision:latest.revision,confirm:"RESTORE"});
+  if(!await confirmOperation("保存データを復元",{sha256:snapshot.sha256,replace:"設定・ファイル・トレンドを置き換えます。監査履歴・認証情報は置き換えません。"},"復元"))return;
+  const latest=await api("/api/profile");
+  const body=new Blob([BACnetSnapshotTransport.restoreBody(snapshot.source,latest.revision)],{type:"application/json"});
+  const result=await api("/api/backup/restore","POST",body);
   $("integrityResult").textContent=JSON.stringify(result,null,2);await loadProfile();await refreshStatus();notice("バックアップを復元しました。");
 }));
 async function certificateMetadata(){

@@ -54,3 +54,42 @@ async def test_unknown_file_state_rejected_even_with_valid_digest():
         await restore_snapshot(runtime,Restore(snapshot=Snapshot.model_validate(data),expected_revision=1,confirm="RESTORE"))
     assert store.profile()[0]==1
     store.close()
+
+
+def test_snapshot_browser_transport_preserves_numeric_values():
+    """Execute the real JS request builder and restore through the HTTP API."""
+    import math
+    import subprocess
+    from pathlib import Path
+    from fastapi.testclient import TestClient
+    from workbench.api import create_app
+    from workbench.settings import Settings
+    p=default_profile("server")
+    p.objects[0].properties.update({"negative-zero":-0.0,"large-counter":9007199254740993,
+                                    "small-number":1e-7,"caption":"日本語"})
+    store=Store(":memory:",p)
+    helper=Path("workbench/static/snapshot_transport.js").resolve()
+    script="const fs=require('node:fs');const {restoreBody}=require(process.argv[1]);process.stdout.write(restoreBody(fs.readFileSync(0,'utf8'),1));"
+    try:
+        with TestClient(create_app(Settings(allowed_hosts=("testserver",)),store)) as client:
+            response=client.get("/api/backup/export")
+            assert response.status_code==200
+            # Prove that ordinary JS reserialization really breaks this checksum.
+            reserialized=subprocess.run(["node","-e","process.stdout.write(JSON.stringify(JSON.parse(require('node:fs').readFileSync(0,'utf8'))))"],
+                                         input=response.content,capture_output=True,check=True).stdout
+            with pytest.raises(WorkbenchError,match="digest"):
+                from workbench.snapshots import validate_snapshot
+                validate_snapshot(Snapshot.model_validate_json(reserialized))
+            raw_body=subprocess.run(["node","-e",script,str(helper)],input=response.content,capture_output=True,check=True).stdout
+            restored=client.post("/api/backup/restore",content=raw_body,
+                                 headers={"Content-Type":"application/json","X-Workbench-Request":"1"})
+            assert restored.status_code==200,restored.text
+            assert restored.json()["restored"] is True
+            current=store.profile()[1].objects[0].properties
+            assert current["large-counter"]==9007199254740993
+            assert math.copysign(1,current["negative-zero"])==-1
+            assert current["small-number"]==1e-7
+            assert current["caption"]=="日本語"
+            assert store.audit.verify()["valid"]
+    finally:
+        store.close()

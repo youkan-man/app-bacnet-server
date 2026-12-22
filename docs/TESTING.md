@@ -48,3 +48,16 @@ A local container's managed browser denied localhost navigation with ERR_BLOCKED
 That browser policy was not modified or bypassed. Browser evidence is produced by the
 existing authorized GitHub Actions Chromium job instead. Local protocol/API tests and
 CI/browser tests are separate evidence categories.
+
+## Snapshot byte preservation
+
+Snapshot export/import transports the original JSON text without browser number
+reserialization. This preserves the checksum and values such as 21.0, -0.0,
+exponent notation, and integer counters outside JavaScript's exact-number range.
+Metadata is parsed only for display. The actual restoration still checks the
+server-side SHA-256, schema, size limits, stopped runtime and expected revision.
+
+The JavaScript regression checks the opaque request builder. The HTTP regression
+runs that same JavaScript builder against an exported snapshot, then restores it
+through the real endpoint. The browser test additionally compares downloaded bytes
+with the export response and verifies that restoration returns HTTP 200.

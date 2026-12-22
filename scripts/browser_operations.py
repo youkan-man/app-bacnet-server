@@ -97,14 +97,23 @@ def main():
                     expect(page.locator('#integrityResult')).to_contain_text('valid')
                     page.locator('#certificateRefresh').click();expect(page.locator('#certificateMetadata')).to_contain_text('false')
                     shot(page,'operations-security-desktop')
-                    with page.expect_download() as downloading:page.locator('#snapshotExport').click()
+                    with page.expect_response(lambda response: response.url.endswith('/api/backup/export')) as exporting:
+                        with page.expect_download() as downloading:page.locator('#snapshotExport').click()
                     snapshot_path=root/'snapshot.json';downloading.value.save_as(snapshot_path)
+                    # Download must be byte-for-byte identical, including JSON number spellings.
+                    assert snapshot_path.read_bytes()==exporting.value.body()
                     snapshot=json.loads(snapshot_path.read_text());assert 'PRIVATE KEY' not in snapshot_path.read_text()
+                    assert isinstance(snapshot['profile']['schedules'][0]['default'],float)
                     page.locator('#runtimeToggle').click();confirm(page)
                     expect(page.locator('#phase')).to_have_text('停止中')
                     page.locator('#snapshotFile').set_input_files(snapshot_path)
-                    page.locator('#snapshotRestore').click();confirm(page)
+                    expect(page.locator('#noticeText')).to_contain_text('復元ファイルを読み込みました')
+                    page.locator('#snapshotRestore').click()
+                    with page.expect_response(lambda response: response.url.endswith('/api/backup/restore')) as restoring:
+                        confirm(page)
+                    assert restoring.value.status==200,restoring.value.text()
                     expect(page.locator('#integrityResult')).to_contain_text('restored')
+                    assert json.loads(page.locator('#integrityResult').inner_text())['restored'] is True
                     page.locator('[data-view="planner"]').click();page.locator('#plannerKind').select_option('schedule')
                     page.set_viewport_size({'width':390,'height':844});shot(page,'operations-schedule-mobile')
                     reader_context=browser.new_context(viewport={'width':390,'height':844},locale='ja-JP')
