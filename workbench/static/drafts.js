@@ -13,7 +13,10 @@ function applyFields(page,fields){
   }
   if(page==="services")renderServiceFields();
   if(page==="planner"){$("scheduleEditor").hidden=plannerKind()!=="schedule";$("calendarEditor").hidden=plannerKind()!=="calendar";}
-  if(page==="connection-edit")networkKind();
+  if(page==="connection-edit"){
+    networkKind();
+    if(fields.networkInterface&&fields.networkInterface!=="manual")applyNetworkInterface(fields.networkInterface);
+  }
 }
 function saveDraft(page){
   if(!state.initialized||!draftState.dirty.has(page))return;
