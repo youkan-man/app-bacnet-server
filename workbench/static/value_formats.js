@@ -56,6 +56,18 @@
     } catch (_) { /* Preserve unsupported raw patterns for inspection. */ }
     return JSON.stringify(stamp) ?? "—";
   }
-  root.BACnetValueFormats = Object.freeze({concreteDate, concreteTime, scheduleScalar, timestampText});
+  function requiredProperties(rows, required) {
+    if (!Array.isArray(rows)) throw new Error("不正なプロパティ読取り応答です。");
+    const values = Object.create(null);
+    for (const key of required) {
+      const matches = rows.filter(row => row && row.property_id === key);
+      if (matches.length !== 1 || matches[0].error !== false || !Object.hasOwn(matches[0], "value")) {
+        throw new Error("プロパティを取得できませんでした: " + key + "。空の設定として上書きできません。");
+      }
+      values[key] = matches[0].value;
+    }
+    return values;
+  }
+  root.BACnetValueFormats = Object.freeze({concreteDate, concreteTime, scheduleScalar, timestampText, requiredProperties});
   if (typeof module !== "undefined" && module.exports) module.exports = root.BACnetValueFormats;
 })(globalThis);

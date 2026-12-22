@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const {concreteDate, concreteTime, scheduleScalar, timestampText} = require("../workbench/static/value_formats.js");
+const {concreteDate, concreteTime, scheduleScalar, timestampText, requiredProperties} = require("../workbench/static/value_formats.js");
 let assertions = 0;
 const equal = (actual, expected) => { assert.equal(actual, expected); assertions++; };
 const rejects = (fn) => { assert.throws(fn); assertions++; };
@@ -22,4 +22,8 @@ equal(scheduleScalar(true), true);
 for (const invalid of [{real: 21}, "21", Infinity, NaN]) rejects(() => scheduleScalar(invalid));
 equal(timestampText({datetime:{date:[126,12,21,1],time:"10:20:30.50"}}), "2026-12-21 10:20:30.50");
 equal(timestampText({"sequence-number":0}), "Sequence 0");
+const property = {property_id:"object-name",value:"休日カレンダー",error:false};
+equal(requiredProperties([property],["object-name"])["object-name"],"休日カレンダー");
+equal(requiredProperties([{property_id:"date-list",value:[],error:false}],["date-list"])["date-list"].length,0);
+for(const invalid of [[],[property,property],[{...property,error:true}],[{property_id:"object-name",error:false}],[{...property,error:undefined}],null]) rejects(()=>requiredProperties(invalid,["object-name"]));
 console.log(`BACnet frontend value-format checks passed: ${assertions}`);

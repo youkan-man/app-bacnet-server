@@ -123,6 +123,8 @@ def main():
                 snapshot(client, "client-write-desktop")
                 client.locator('[data-view="subscriptions"]').click()
                 expect(client.locator("#subscriptionRows")).to_contain_text("24.5")
+                # Wait for actual SSE-delivered values, not merely the subscription metadata.
+                expect(client.locator("#trendLine")).to_have_attribute("points", re.compile(r"\d+\.\d+,\d+\.\d+"))
                 snapshot(client, "client-cov-desktop")
                 client.locator("[data-cancel]").click()
                 expect(client.locator("#subscriptionRows")).to_contain_text("停止")

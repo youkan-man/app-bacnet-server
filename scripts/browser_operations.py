@@ -77,6 +77,7 @@ def main():
                     expect(page.locator('[data-alarm="analog-value,10"][data-transition="0"]')).to_have_text('確認済')
                     page.locator('[data-view="planner"]').click();page.locator('#plannerRead').click()
                     expect(page.locator('#weekly0')).to_have_value('08:00:00 = 21\n18:00:00 = null')
+                    expect(page.locator('#plannerName')).to_have_value('平日運転')
                     page.locator('#weekly0').fill('08:00 = 23.5\n18:00 = null')
                     page.locator('#plannerWrite').click();confirm(page)
                     expect(page.locator('#plannerResult')).to_contain_text('acknowledged')
@@ -84,7 +85,16 @@ def main():
                     shot(page,'operations-schedule-desktop')
                     page.locator('#plannerKind').select_option('calendar');page.locator('#plannerRead').click()
                     expect(page.locator('#calendarDates')).to_have_value(date.today().isoformat())
+                    expect(page.locator('#plannerName')).to_have_value('休日カレンダー')
                     shot(page,'operations-calendar-desktop')
+                    page.locator('#plannerInstance').fill('999');page.locator('#plannerRead').click()
+                    expect(page.locator('#noticeText')).to_contain_text('unknown-object')
+                    expect(page.locator('#calendarDates')).to_have_value(date.today().isoformat())
+                    page.locator('#plannerWrite').click()
+                    expect(page.locator('#noticeText')).to_contain_text('上書きできません')
+                    expect(page.locator('#confirmDialog')).not_to_be_visible()
+                    page.locator('#plannerInstance').fill('1');page.locator('#plannerRead').click()
+                    expect(page.locator('#noticeText')).to_contain_text('編集フォームへ反映')
                     page.locator('[data-view="files"]').click();page.locator('#fileRead').click()
                     expect(page.locator('#fileResult')).to_have_text('hello BACnet')
                     page.locator('#fileWriteData').fill('updated data');page.locator('#fileWrite').click();confirm(page)
@@ -115,6 +125,8 @@ def main():
                     expect(page.locator('#integrityResult')).to_contain_text('restored')
                     assert json.loads(page.locator('#integrityResult').inner_text())['restored'] is True
                     page.locator('[data-view="planner"]').click();page.locator('#plannerKind').select_option('schedule')
+                    page.locator('#plannerLoad').click()
+                    expect(page.locator('#plannerName')).to_have_value('平日運転')
                     page.set_viewport_size({'width':390,'height':844});shot(page,'operations-schedule-mobile')
                     reader_context=browser.new_context(viewport={'width':390,'height':844},locale='ja-JP')
                     reader=reader_context.new_page();reader.on('pageerror',lambda e:errors.append(str(e)))
@@ -125,7 +137,7 @@ def main():
                     reader.locator('#logoutButton').click();expect(reader.locator('#loginScreen')).to_be_visible()
                     assert not errors,errors
                     (ARTIFACTS/'operations-browser-results.json').write_text(json.dumps({'status':'passed','screenshots':9,
-                        'checks':['login/logout','viewer-role','alarm-ack','schedule-read-write','calendar-read','file-read-write',
+                        'checks':['login/logout','viewer-role','alarm-ack','schedule-read-write','calendar-read','partial-read-blocks-overwrite','file-read-write',
                                   'trend-read-range','snapshot-export-restore','audit-integrity','certificate-status'],
                         'wire':'actual BACnet UDP; no API response mocks'},indent=2))
                     print('Authenticated operational browser workflows passed.')

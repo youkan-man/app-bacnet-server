@@ -100,8 +100,8 @@ class Operations:
         return await runtime._execute("alarm.ack",request.model_dump(mode="json",exclude={"confirm"}),perform,mutation=True)
 
     async def structured_read(self, request: RemoteObject, kind: str):
-        props={"schedule":["weekly-schedule","exception-schedule","schedule-default","effective-period","priority-for-writing","list-of-object-property-references"],
-               "calendar":["date-list","present-value"]}[kind]
+        props={"schedule":["object-name","weekly-schedule","exception-schedule","schedule-default","effective-period","priority-for-writing","list-of-object-property-references"],
+               "calendar":["object-name","date-list","present-value"]}[kind]
         return await self.runtime.read_multiple(request.address,[{"object_id":request.object_id,"properties":props}])
 
     async def structured_write(self,request,kind):

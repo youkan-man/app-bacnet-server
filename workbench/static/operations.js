@@ -63,11 +63,15 @@ $("plannerLoad").addEventListener("click",()=>{
 });
 const concreteDate=BACnetValueFormats.concreteDate;
 function applyRemotePlanner(rows){
-  const map=Object.fromEntries(rows.filter(row=>!row.error).map(row=>[row.property_id,row.value]));
-  let definition={instance:Number($("plannerInstance").value),name:$("plannerName").value};
+  const required=plannerKind()==="calendar"?["object-name","date-list"]:
+    ["object-name","weekly-schedule","exception-schedule","schedule-default","effective-period","priority-for-writing","list-of-object-property-references"];
+  const map=BACnetValueFormats.requiredProperties(rows,required);
+  if(typeof map["object-name"]!=="string"||!map["object-name"].trim())throw new Error("取得したオブジェクト名が不正です。");
+  let definition={instance:Number($("plannerInstance").value),name:map["object-name"]};
   if(plannerKind()==="calendar"){
     definition.dates=[];definition.ranges=[];
-    for(const entry of map["date-list"]||[]){
+    if(!Array.isArray(map["date-list"]))throw new Error("Calendarの日付一覧を確認できません。");
+    for(const entry of map["date-list"]){
       if(entry.date)definition.dates.push(concreteDate(entry.date));
       else if(entry["date-range"])definition.ranges.push([concreteDate(entry["date-range"]["start-date"]),concreteDate(entry["date-range"]["end-date"])]);
       else throw new Error("このCalendarのパターンはフォーム編集対象外です。JSON応答を確認してください。");
@@ -92,13 +96,17 @@ function applyRemotePlanner(rows){
   fillPlanner(definition);
 }
 $("plannerRead").addEventListener("click",()=>perform($("plannerRead"),"取得中…",async()=>{
-  const response=await api("/api/"+plannerKind()+"/read","POST",plannerReference());
+  const kind=plannerKind(),reference=plannerReference();
+  operations.plannerUnsupported=true;
+  const response=await api("/api/"+kind+"/read","POST",reference);
+  if(kind!==plannerKind()||JSON.stringify(reference)!==JSON.stringify(plannerReference()))throw new Error("取得中に対象が変更されました。対象を確認して再取得してください。");
   $("plannerResult").textContent=JSON.stringify(response.items,null,2);
   try{applyRemotePlanner(response.items);notice("取得した定義を編集フォームへ反映しました。数値の型指定も確認してください。");}
   catch(error){operations.plannerUnsupported=true;notice(error.message+" 取得結果は下部で確認できます。",true);}
 }));
 $("plannerSave").addEventListener("click",()=>perform($("plannerSave"),"保存中…",async()=>{
   if(state.status.phase==="running")throw new Error("構成の保存前に通信を停止してください。");
+  if(operations.plannerUnsupported)throw new Error("不完全または未対応の取得結果は保存できません。構成から読み直してください。");
   const profile=JSON.parse($("profileEditor").value),definition=plannerDefinition(),key=plannerKind()+"s";
   profile[key]=(profile[key]||[]).filter(item=>item.instance!==definition.instance);profile[key].push(definition);
   await api("/api/profile/validate","POST",profile);

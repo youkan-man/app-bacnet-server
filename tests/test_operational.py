@@ -62,7 +62,8 @@ async def test_calendar_and_schedule_evaluation(live):
     assert float(schedule.eval(Date("2026-12-21"),Time("10:00"))[0]) == 17.0
     rows=await Operations(client).structured_read(__import__('workbench.operational_models',fromlist=['RemoteObject']).RemoteObject(
         address=address,object_id="schedule,1"),"schedule")
-    assert len(rows)==6 and not any(row["error"] for row in rows)
+    assert len(rows)==7 and not any(row["error"] for row in rows)
+    assert next(row["value"] for row in rows if row["property_id"]=="object-name")=="Weekly"
 
 
 async def test_file_service_persistence_and_bounds(live):
@@ -213,3 +214,18 @@ async def test_stop_releases_trend_schedule_and_alarm_timers(tmp_path):
     finally:
         await runtime.stop()
         store.close()
+
+
+async def test_structured_read_keeps_names_and_partial_errors(live):
+    from workbench.operational_models import RemoteObject
+    server,client,address,*_=live
+    ops=Operations(client)
+    rows=await ops.structured_read(RemoteObject(address=address,object_id="calendar,1"),"calendar")
+    name=next(row for row in rows if row["property_id"]=="object-name")
+    assert name["error"] is False
+    assert name["value"]=="Holidays"
+    partial=await ops.structured_read(RemoteObject(address=address,object_id="analog-input,1"),"calendar")
+    failure=next(row for row in partial if row["property_id"]=="date-list")
+    assert failure["error"] is True and failure["value"] != []
+    with pytest.raises(WorkbenchError,match="unknown-object"):
+        await ops.structured_read(RemoteObject(address=address,object_id="calendar,999"),"calendar")
