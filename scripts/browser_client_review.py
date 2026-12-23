@@ -69,6 +69,11 @@ def main():
                 expect(page.locator('#clientTaskRecover')).to_have_text('機器を選ぶ')
                 shot('unselected-recovery');before=count('/api/files/read')
                 page.locator('#clientTaskRecover').click();expect(page.locator('#view-devices')).to_be_visible()
+                go(page,'events');go(page,'devices')
+                assert page.evaluate('clientWorkflow.pendingTask') is None
+                check('leaving recovery abandons the previous return task')
+                go(page,'files')
+                page.locator('#clientTaskRecover').click();expect(page.locator('#view-devices')).to_be_visible()
                 page.locator('#discoverButton').click();expect(page.locator('#deviceRows')).to_contain_text('100001')
                 row=page.locator('#deviceRows tr').filter(has_text='100001')
                 expect(row.locator('[data-device]')).to_have_text('選択して戻る')
@@ -96,6 +101,7 @@ def main():
                 page.locator('[data-inspect="analog-output,1"]').click()
                 expect(page.locator('#dialogTarget')).to_contain_text('Device 100001')
                 expect(page.locator('#dialogTarget')).to_contain_text('127.0.0.2')
+                assert page.locator('#dialogTarget').inner_text().count('Device 100001')==1
                 shot('property-target-desktop')
                 page.set_viewport_size({'width':390,'height':844});shot('property-target-mobile')
                 page.set_viewport_size({'width':1440,'height':1000})

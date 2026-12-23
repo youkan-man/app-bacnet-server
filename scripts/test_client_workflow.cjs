@@ -57,6 +57,10 @@ function fixture(){
   context.dialogState.view='object-detail';run('renderClientWorkflow()');assert($('dialogTarget').textContent.includes('Device 4'));n++;
   context.state.catalog={objects:[{name:'analog-input',properties:[{name:'object-name'},{name:'present-value'}]}]};
   eq(Array.from(run('primaryProperties("analog-input,1")')),['object-name','present-value']);
+  context.contextState.target={name:'Device 4',instance:4,address:'192.0.2.1'};
+  eq(run('clientTargetText()'),'対象: Device 4 · 192.0.2.1');
+  context.contextState.target.name='Main AHU';
+  eq(run('clientTargetText()'),'対象: Main AHU · Device 4 · 192.0.2.1');
  }
  console.log('Client workflow checks passed: '+n);
 })().catch(e=>{console.error(e);process.exitCode=1;});

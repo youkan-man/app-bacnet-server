@@ -20,6 +20,8 @@ function navigateWorkspace(view,push=true,path=null){
     openConnectionEditor(null,push).catch(e=>notice(e.message,true));return;
   }
   if(!titles[view]||!$("view-"+view))return;
+  // Leaving discovery deliberately abandons its pending return task.
+  if(typeof clientWorkflow!=="undefined"&&view!=="devices")clientWorkflow.pendingTask=null;
   if(["hosting","host-new","host-edit","point-edit"].includes(view)&&!isServer())view="devices";
   if(["devices","subscriptions","services"].includes(view)&&isServer())view="hosting";
   if(state.initialized)saveDrafts();

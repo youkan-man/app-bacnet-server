@@ -5,7 +5,9 @@ const remoteTaskViews=new Set(["objects","subscriptions","alarms","planner","his
 const remoteTaskButtons=["browseButton","readButton","rpmButton","writeButton","subscribeButton","alarmRead","plannerRead","plannerWrite","historyRead","fileRead","fileWrite","sendService"];
 function clientTargetText(){
   const target=contextState.target;
-  return target?"対象: "+target.name+(target.instance==null?"":" · Device "+target.instance)+" · "+target.address:"対象機器が未選択です";
+  if(!target)return "対象機器が未選択です";
+  const device=target.instance==null?"":"Device "+target.instance;
+  return "対象: "+[target.name,device&&device!==target.name?device:"",target.address].filter(Boolean).join(" · ");
 }
 function renderClientWorkflow(){
   if(!state.status)return;
