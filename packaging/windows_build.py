@@ -87,8 +87,8 @@ def smoke(executable: Path, role: str) -> dict:
             state = BUILD / "smoke data 日本語" / f"{role}-{index}"
             states.append(state)
             http_port = port()
-            udp_port = port(socket.SOCK_DGRAM)
-            while udp_port in udp_ports:
+            udp_port = 47808 if role == "client" and index == 1 else port(socket.SOCK_DGRAM)
+            while udp_port in udp_ports or (index == 0 and udp_port == 47808):
                 udp_port = port(socket.SOCK_DGRAM)
             udp_ports.append(udp_port)
             base = f"http://127.0.0.1:{http_port}"
@@ -130,6 +130,10 @@ def smoke(executable: Path, role: str) -> dict:
         read = request(endpoints[0], "/api/read", {"address": f"127.0.0.1:{udp_ports[1]}", "object_id": "device,810002", "property_id": "object-name"}, "POST")
         assert f"Workbench {role.title()}" in json.dumps(read), read
         results["checks"] += ["real inter-process Who-Is/I-Am", "real inter-process ReadProperty"]
+        if role == "client":
+            auto = request(endpoints[0], "/api/discover", {"address": "*", "timeout": 1}, "POST")
+            assert any(row["instance"] == 810002 for row in auto["items"]), auto
+            results["checks"].append("automatic discovery from a separate source port to local UDP 47808")
         process, command, env, log = processes[0]
         duplicate = list(command)
         duplicate[duplicate.index("--port") + 1] = str(port())

@@ -267,6 +267,7 @@
 <label id="networkAddressField"><span id="bindLabel">接続元アドレス</span><input id="networkAddress" required="" spellcheck="false"/></label>
 </div>
 <div class="field-grid" id="ipNetworkFields">
+<div id="localTestField" hidden><button class="quiet" id="localTest" type="button">同じPCで試す</button><small> 127.0.0.1 の UDP 47809 から 47808 を探索</small></div>
 <label id="networkModeField">動作モード<select id="networkMode"><option value="normal">通常</option><option value="foreign">Foreign Device</option><option value="bbmd">BBMD</option></select></label>
 <label id="networkBBMDField">BBMDアドレス<input id="networkBBMD" spellcheck="false"/></label>
 <label id="networkTTLField">登録期間（秒）<input id="networkTTL" max="3600" min="30" type="number" value="60"/></label>

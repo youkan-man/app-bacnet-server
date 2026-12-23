@@ -101,6 +101,7 @@ function markNetworkDirty(){
 function networkKind(){
   const kind=$("networkTransport").value,ip=kind==="ipv4"||kind==="ipv6",mode=$("networkMode").value;
   toggleFields("ipNetworkFields",ip);toggleFields("scNetworkFields",kind==="sc");toggleFields("serialNetworkFields",kind==="mstp");
+  toggleFields("localTestField",kind==="ipv4"&&!isServer()&&networkUI.localOnly);
   toggleFields("interfaceField",ip);toggleFields("networkModeField",kind==="ipv4");
   toggleFields("networkHostField",ip);toggleFields("networkPrefixField",kind==="ipv4");toggleFields("networkUDPPortField",ip);toggleFields("networkAddressField",!ip);
   $("networkAddress").required=!ip;$("networkHost").required=ip;$("networkUDPPort").required=ip;
@@ -175,6 +176,13 @@ async function openConnectionEditor(id=null,push=true,copy=false,localOnly=false
 }
 $("networkForm").addEventListener("input",markNetworkDirty);
 $("networkForm").addEventListener("change",markNetworkDirty);
+$("localTest").addEventListener("click",()=>{
+  $("networkMode").value="normal";
+  $("networkAddress").value="127.0.0.1/32:47809";
+  $("networkBroadcast").checked=true;
+  networkKind();
+  $("networkAddress").dispatchEvent(new Event("input",{bubbles:true}));
+});
 $("networkTransport").addEventListener("change",()=>{
   const kind=$("networkTransport").value,port=networkPort(),name=$("networkInterface").value.split("|")[0];
   $("networkAddress").value=kind==="ipv4"?"0.0.0.0:"+port:kind==="ipv6"?"[::]:"+port:kind==="mstp"?"2":"0x020000000001";
@@ -193,7 +201,8 @@ $("networkForm").addEventListener("submit",event=>{
     const network=readNetworkForm(),scan=networkUI.localOnly&&!isServer();
     if(scan){
       if(!network.allow_broadcast)throw new Error("探索するにはブロードキャストを有効にしてください。");
-      if(network.transport==="ipv4"&&network.mode!=="foreign"&&(!network.address.includes("/")||Number((network.address.match(/\/(\d+)/)||[])[1])>30))throw new Error("探索に使うNICを選択し、プレフィックスを指定してください。");
+      const localTest=network.mode==="normal"&&network.address.startsWith("127.")&&networkPort(network.address)!=="47808";
+      if(network.transport==="ipv4"&&network.mode!=="foreign"&&!localTest&&(!network.address.includes("/")||Number((network.address.match(/\/(\d+)/)||[])[1])>30))throw new Error("探索に使うNICを選択し、プレフィックスを指定してください。");
     }
     try{
       let result;

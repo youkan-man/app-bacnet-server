@@ -113,3 +113,36 @@ def test_routed_read_cannot_bypass_ipv4_destination_policy():
         assert denied.value.code == "broadcast_disabled"
     finally:
         store.close()
+
+
+async def test_automatic_who_is_from_other_port_reaches_standard_local_listener():
+    profile = default_profile("client")
+    profile.network.address = "127.0.0.1/32:47809"
+    store = Store(":memory:", profile)
+    client = Runtime(store, "client")
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as router:
+            router.bind(("127.0.0.1", 47808))
+            router.setblocking(False)
+            await client.start()
+            pending = asyncio.create_task(client.discover_devices(
+                Discover(address="*", low=1, high=7, timeout=.5)))
+            npdu, peer = await receive(router)
+            assert peer == ("127.0.0.1", 47809)
+            assert npdu.pduData == bytes.fromhex("10 08 09 01 19 07")
+            announce(router, peer, 1, RemoteStation(2000, b"\x01"))
+            announce(router, peer, 2, RemoteStation(2000, b"\x02"))
+            announce(router, peer, 9)
+            rows = await pending
+            assert {row["address"] for row in rows} == {
+                "2000:1@127.0.0.1", "2000:2@127.0.0.1"}
+            client.profile.network.allowed_networks = ["192.0.2.0/24"]
+            assert client._local_discovery_peer() is None
+            client.profile.network.allowed_networks = []
+            client.profile.network.allow_broadcast = False
+            assert client._local_discovery_peer() is None
+            with pytest.raises(WorkbenchError, match="broadcast"):
+                await client.discover_devices(Discover(address="*"))
+    finally:
+        await client.stop()
+        store.close()

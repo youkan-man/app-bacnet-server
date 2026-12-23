@@ -1,2 +1,2 @@
 """BACnet Workbench. Protocol behavior is delegated to the pinned BACpypes3 stack."""
-__version__ = "0.5.1"
+__version__ = "0.5.2"

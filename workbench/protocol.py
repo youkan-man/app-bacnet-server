@@ -38,6 +38,14 @@ from .store import Store
 PROTOCOL_ERRORS = (ErrorRejectAbortNack, ErrorSequence)
 
 
+def _who_is(target, request):
+    apdu = WhoIsRequest(destination=target)
+    if request.low is not None:
+        apdu.deviceInstanceRangeLowLimit = request.low
+        apdu.deviceInstanceRangeHighLimit = request.high
+    return apdu
+
+
 class GuardedApplication(ObjectServices, EventServices, MSTPApplicationMixin, IPv6ApplicationMixin, Application):
     """Observe real services; property/service implementations decide writability."""
     event_sink = None
@@ -67,13 +75,9 @@ class GuardedApplication(ObjectServices, EventServices, MSTPApplicationMixin, IP
                 return
             replies[(source, instance)] = iam
 
-        who_is = WhoIsRequest(destination=target)
-        if request.low is not None:
-            who_is.deviceInstanceRangeLowLimit = request.low
-            who_is.deviceInstanceRangeHighLimit = request.high
         self._directed_discoveries.add(collect)
         try:
-            await self.request(who_is)
+            await self.request(_who_is(target, request))
             await asyncio.sleep(request.timeout)
         finally:
             self._directed_discoveries.discard(collect)
@@ -285,7 +289,9 @@ class Runtime:
                     # broadcast in BACpypes. Send from the same local socket.
                     if (profile.network.allow_broadcast and profile.network.mode == "normal"
                             and layer.server.broadcast_address is None):
-                        layer.server.broadcast_address = ("255.255.255.255", layer.server.local_address[1])
+                        host, port = layer.server.local_address
+                        broadcast = "127.255.255.255" if host.startswith("127.") else "255.255.255.255"
+                        layer.server.broadcast_address = (broadcast, port)
             app.event_sink = self.store.event
             app.workbench_profile=profile
             app._created_objects=set()
@@ -595,6 +601,25 @@ class Runtime:
             return f"[{peer.addrTuple[0]}]:{peer.addrTuple[1]}" if peer else str(source)
         return str(source)
 
+    def _local_discovery_peer(self):
+        # A local test server owns UDP 47808. A client on a different port
+        # broadcasts to its own port, and Windows need not loop broadcasts
+        # back to a socket bound to a specific interface.
+        network = self.profile.network
+        if (self.role != "client" or network.transport != "ipv4"
+                or network.mode != "normal" or not network.allow_broadcast):
+            return None
+        local = IPv4Address(network.address)
+        if local.addrPort == 47808:
+            return None
+        host = "127.0.0.1" if local.ip.is_unspecified else str(local.ip)
+        try:
+            return self.target(f"{host}:47808")
+        except WorkbenchError as exc:
+            if exc.code in {"destination_denied", "broadcast_disabled"}:
+                return None
+            raise
+
     async def discover_devices(self, request: Discover) -> list[dict]:
         app = self._live()
         target = await self.resolve_target(request.address, broadcast=True)
@@ -602,7 +627,13 @@ class Runtime:
             if isinstance(target, IPv4Address) and not app._is_ipv4_broadcast(target):
                 replies = await app.discover_at_router(target, request)
             else:
-                replies = await app.who_is(request.low, request.high, address=target, timeout=request.timeout)
+                peer = self._local_discovery_peer() if isinstance(target, LocalBroadcast) else None
+                # Register the native broadcast collector before either reply
+                # can arrive. Both sends share its limits, timeout and deduplication.
+                pending = app.who_is(request.low, request.high, address=target, timeout=request.timeout)
+                if peer is not None:
+                    await app.request(_who_is(peer, request))
+                replies = await pending
             result = []
             for reply in replies:
                 await app.device_info_cache.set_device_info(reply)

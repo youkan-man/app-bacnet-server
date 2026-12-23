@@ -1128,6 +1128,16 @@
       "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
     },
     {
+      "id": "localTest",
+      "scope": "connection-edit",
+      "kind": "button",
+      "label": "同じPCで試す",
+      "intent": "同じPCで稼働する標準UDPポートの機器を接続先の事前登録なしで探せるようにする。",
+      "rationale": "クライアントの送信元ポートを機器と分けてポートの競合を避ける。",
+      "effect": "draft",
+      "outcome": "IPv4通常モード、127.0.0.1/32:47809、探索有効を下書きに設定する。適用時に通信を開始する。"
+    },
+    {
       "id": "networkMode",
       "scope": "connection-edit",
       "kind": "field",
