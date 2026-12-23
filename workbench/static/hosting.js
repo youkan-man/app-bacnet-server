@@ -47,15 +47,15 @@ $("hostCreateForm").addEventListener("submit",event=>{
 function editHost(h,push=true){
   hostingUI.editing=h;$("hostEditForm").hidden=false;$("hostEditTitle").textContent=h.profile.device.name+" の設定";
   $("hostEditName").value=h.profile.device.name;$("hostEditInstance").value=h.profile.device.instance;
-  $("hostEditDescription").value=h.profile.device.description;$("hostEditAccept").checked=h.profile.device.accept_network_writes;
-  $("hostEditAuto").checked=h.start_on_boot;$("hostEditSave").disabled=h.status.phase==="running";
-  $("hostEditState").textContent=h.status.phase==="running"?"公開停止後にデバイス構成を保存できます。":"Revision "+h.revision;
-  showView("host-edit",push,"hosting/"+h.id+"/edit");$("pageTitle").textContent=h.profile.device.name+"の設定";$("hostEditName").focus({preventScroll:true});
+  $("hostEditDescription").value=h.profile.device.description;
+  $("hostEditAuto").checked=h.start_on_boot;$("hostEditSave").disabled=false;
+  $("hostEditState").textContent="Revision "+h.revision;
+  showView("host-edit",push,"hosting/"+h.id+"/edit");setWorkspaceTitle(h.profile.device.name+"の設定");$("hostEditName").focus({preventScroll:true});
 }
 $("hostEditForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("hostEditSave"),"保存中…",async()=>{
     const h=hostingUI.editing;if(!h)throw new Error("デバイスを選択してください。");
-    const p=structuredClone(h.profile);Object.assign(p.device,{name:$("hostEditName").value.trim(),instance:Number($("hostEditInstance").value),description:$("hostEditDescription").value,accept_network_writes:$("hostEditAccept").checked});
+    const p=structuredClone(h.profile);Object.assign(p.device,{name:$("hostEditName").value.trim(),instance:Number($("hostEditInstance").value),description:$("hostEditDescription").value});
     await api("/api/hosting/"+h.id,"PUT",{profile:p,expected_revision:h.revision,start_on_boot:$("hostEditAuto").checked});
     $("hostEditForm").hidden=true;hostingUI.editing=null;await refreshHosts();
     if(h.id===state.hostId){await loadProfile();await refreshStatus();}
@@ -91,7 +91,7 @@ function newPoint(push=true){
   $("pointType").value="analog-value";$("pointName").value="";
   const used=new Set(state.profile.objects.filter(p=>p.identifier.startsWith("analog-value,")).map(p=>Number(p.identifier.split(",")[1])));
   let instance=1;while(used.has(instance))instance++;$("pointInstance").value=instance;
-  pointKindDefaults();showView("point-edit",push,"objects/new");$("pageTitle").textContent="オブジェクトを追加";$("pointName").focus({preventScroll:true});
+  pointKindDefaults();showView("point-edit",push,"objects/new");setWorkspaceTitle("オブジェクトを追加");$("pointName").focus({preventScroll:true});
 }
 function editPoint(identifier,push=true){
   const point=state.profile.objects.find(p=>p.identifier===identifier);if(!point)return;
@@ -102,7 +102,7 @@ function editPoint(identifier,push=true){
   $("pointValue").value=JSON.stringify(point.properties["present-value"]??0);$("pointCommandable").checked=point.commandable;
   $("pointUnits").value=point.properties.units||"no-units";$("pointUnits").disabled=!kind.startsWith("analog");
   const extra={...point.properties};for(const key of ["present-value","relinquish-default","units"])delete extra[key];
-  $("pointExtra").value=JSON.stringify(extra,null,2);showView("point-edit",push,"objects/"+encodeURIComponent(identifier)+"/edit");$("pageTitle").textContent=point.name+"の設定";$("pointName").focus({preventScroll:true});
+  $("pointExtra").value=JSON.stringify(extra,null,2);showView("point-edit",push,"objects/"+encodeURIComponent(identifier)+"/edit");setWorkspaceTitle(point.name+"の設定");$("pointName").focus({preventScroll:true});
 }
 $("pointType").addEventListener("change",pointKindDefaults);
 $("pointNew").addEventListener("click",()=>newPoint());

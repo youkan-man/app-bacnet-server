@@ -18,10 +18,10 @@ and input safety. They do not authenticate a user or grant different roles. Inva
 cross-origin requests can still return HTTP 403; malformed or unsafe operations
 remain rejected. The custom request header is a constant, not a credential.
 
-Write arming is one shared, time-limited accident-prevention state for the runtime.
-Any caller may arm or disarm it; all callers see the same status. It resets on stop
-and restart. Each mutation still needs its explicit operation confirmation and the
-remote BACnet object's own rules still apply. There is no per-session owner.
+There is no application write-arming gate or expiry. The legacy write-arm API is
+an inert compatibility operation: it cannot disable writes or start a timer.
+Actual remote BACnet object/property/type/priority rules still apply. Writes are
+explicit user actions; there is no automatic write retry after ambiguous results.
 
 Outbound BACnet targets use IP/DNS names or VMACs. CIDRs are optional restrictions,
 not an implicit loopback requirement; empty allowed_networks means unrestricted.
@@ -31,11 +31,11 @@ Standard BACnet/IP, including IPv6, is not encrypted. BACnet/SC still uses mutua
 TLS certificates because that is part of the wire protocol, not a console login.
 No automatic plaintext fallback or private-key export is introduced.
 
-Network mutations default to denied until enabled in the device profile. A timed-out
-write may already have applied; do not automatically replay it. WPM may partially
+The deprecated accept_network_writes profile field does not impose a global deny
+gate. Configure actual device properties as required. A timed-out write may already have applied; do not automatically replay it. WPM may partially
 apply before a remote error. COV lease renewal and wire cancellation remain real
 protocol operations. Configuration schemas, bounded resource sizes and protection
-against accidental deletion of configured objects remain unchanged.
+for data integrity remain in place. Object editing does not require stopping the device.
 
 SQLite has single-process state ownership and transactional configuration/audit.
 New audit entries contain operations and outcomes without a synthetic user/role.

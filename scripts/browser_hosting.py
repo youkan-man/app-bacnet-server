@@ -1,4 +1,6 @@
-from browser_helpers import go, toggle_theme
+from browser_helpers import row_action
+from browser_helpers import expect_no_write_gate
+from browser_helpers import go, assert_light_theme
 """Real server hosting and client single-context workflows, with no API mocks."""
 import json,os,re,socket,subprocess,sys,tempfile,time,urllib.request
 from pathlib import Path
@@ -41,7 +43,7 @@ def main():
                 server.goto(urls[0]);server.wait_for_selector('body[data-ready="true"]')
                 expect(server.locator('#pageTitle')).to_have_text('公開デバイス')
                 for view in ['devices','services']:expect(server.locator(f'[data-view="{view}"]')).not_to_be_visible()
-                expect(server.locator('dialog,[role=dialog]')).to_have_count(0)
+                expect(server.locator('#workspaceDialog')).not_to_be_visible()
                 hosts=[]
                 for i,name in enumerate(('本館 AHU-01','別棟 AHU-02')):
                     go(server,"hosting");server.locator('#hostNew').click()
@@ -68,7 +70,7 @@ def main():
                 shot(server,'hosting-object-desktop')
                 client.goto(urls[1]);client.wait_for_selector('body[data-ready="true"]')
                 expect(client.locator('[data-view="hosting"]')).not_to_be_visible()
-                expect(client.locator('#pageTitle')).to_have_text('BACnet接続')
+                expect(client.locator('#pageTitle')).to_have_text('機器を探す')
                 forbidden='#discoveryAddress,#browseAddress,#browseInstance,#covAddress,#serviceAddress,#alarmAddress,#plannerAddress,#historyAddress,#fileAddress'
                 expect(client.locator(forbidden)).to_have_count(0)
                 select_target(client,hosts[0]['profile']['network']['address'],310001,name='本館の接続先')
@@ -77,7 +79,7 @@ def main():
                 client.locator('[data-device]').click();expect(client.locator('#objectRows')).to_contain_text('22.5')
                 expect(client.locator('#activeTarget')).to_have_value(first_id)
                 expect(client.locator('#activeTarget option:checked')).to_have_text('本館の接続先')
-                client.locator('[data-inspect="analog-value,1"]').click();client.locator('#armToggle').click()
+                client.locator('[data-inspect="analog-value,1"]').click();expect_no_write_gate(client)
                 expect(client.locator('#writeButton')).to_be_enabled();client.locator('#writeValue').fill('24.75')
                 with client.expect_response(lambda r:r.url.endswith('/api/write')) as written:client.locator('#writeButton').click()
                 assert written.value.status==200,written.value.text()
@@ -100,15 +102,15 @@ def main():
                 server.locator('#profileEditor').fill(draft);server.reload();server.wait_for_selector('body[data-ready="true"]')
                 expect(server.locator('#profileEditor')).to_have_value(draft)
                 go(server,"hosting")
-                row=server.locator('[data-host-row="'+hosts[0]['id']+'"]');row.get_by_role('button',name='停止',exact=True).click()
+                row=server.locator('[data-host-row="'+hosts[0]['id']+'"]');row_action(server,row,'停止')
                 expect(row).to_contain_text('停止中');other=server.locator('[data-host-row="'+hosts[1]['id']+'"]');expect(other).to_contain_text('公開中')
                 client.locator('#activeTarget').select_option(second_id);expect(client.locator('#activeTarget')).to_be_enabled();go(client,"objects");client.locator('#browseButton').click();expect(client.locator('#objectRows')).to_contain_text('27.5')
                 separate=browser.new_context();third=separate.new_page();third.goto(urls[0]);third.wait_for_selector('body[data-ready="true"]')
                 expect(third.locator('#activeHost')).to_have_value('default');separate.close()
                 server.set_viewport_size({'width':390,'height':844});shot(server,'hosting-devices-mobile')
                 client.set_viewport_size({'width':390,'height':844});shot(client,'client-single-target-mobile')
-                toggle_theme(client);shot(client,'client-single-target-mobile-dark')
-                row.get_by_role('button',name='削除',exact=True).click();expect(server.locator('#hostRows')).not_to_contain_text('本館 AHU-01')
+                assert_light_theme(client);shot(client,'client-single-target-mobile-light')
+                row_action(server,row,'削除');expect(server.locator('#hostRows')).not_to_contain_text('本館 AHU-01')
                 expect(server.locator('#activeHost')).to_have_value('default')
                 expect(server.locator('#activeHost option:checked')).to_contain_text('Workbench Server')
                 assert json.loads(server.locator('#profileEditor').input_value())['device']['instance']==100001

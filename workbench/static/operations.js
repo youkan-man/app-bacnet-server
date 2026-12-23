@@ -135,7 +135,7 @@ async function alarmRead(next=false){
       const select=node("select",{"aria-label":"確認するイベント状態","data-alarm-state":"1"},...choices.map(value=>node("option",{value},value)));
       select.value=defaultState;select.disabled=ack;
       const button=node("button",{"data-alarm":item["object-identifier"],"data-transition":index},ack?"確認済":"確認する");
-      button.disabled=ack||!state.status.write_armed;
+      button.disabled=ack||!state.status.transport_ready;
       rows.push(node("tr",{},node("td",{},item["object-identifier"]),node("td",{},node("span",{class:"badge "+(current==="normal"?"ok":"warning")},current)),
         node("td",{},select),node("td",{},BACnetValueFormats.timestampText(times[index])),node("td",{},button)));
     });

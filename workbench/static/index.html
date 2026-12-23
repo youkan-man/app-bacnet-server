@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
-<meta content="dark light" name="color-scheme"/>
+<meta content="light" name="color-scheme"/>
 <title>BACnet Workbench</title>
 <link href="/static/app.css" rel="stylesheet"/>
 <script defer="" src="/static/app.js"></script>
@@ -12,7 +12,7 @@
 <script defer="" src="/static/value_formats.js"></script>
 <script defer="" src="/static/snapshot_transport.js"></script>
 <script defer="" src="/static/operations.js"></script>
-<script defer="" src="/static/context.js"></script><script defer="" src="/static/hosting.js"></script><script defer="" src="/static/drafts.js"></script><script defer="" src="/static/workspace.js"></script></head>
+<script defer="" src="/static/context.js"></script><script defer="" src="/static/hosting.js"></script><script defer="" src="/static/drafts.js"></script><script defer="" src="/static/workspace.js"></script><script defer="" src="/static/interactions.js"></script></head>
 <body>
 <a class="skip" href="#main">操作画面へ</a>
 <div class="shell" data-loading="true" id="workspace">
@@ -23,10 +23,10 @@
 <span class="role" id="role">SERVER</span><button aria-expanded="false" aria-label="メニュー" id="menuToggle" type="button">メニュー</button></div><div class="context-switcher" id="contextbar">
 <label id="targetContextLabel">使用する接続<select aria-label="共通のBACnet接続先" id="activeTarget"><option value="">未選択</option></select></label>
 <label hidden="" id="hostContextLabel">操作するデバイス<select aria-label="管理するホストデバイス" id="activeHost"></select></label>
-<div class="context-meta"><code id="contextEndpoint"></code><div class="session-status"><span class="badge" id="phase">接続確認中</span><span class="badge" id="wireMode"></span></div></div><div class="session-controls"><button class="primary" id="runtimeToggle">通信を開始</button><button id="armToggle">書込ロック解除</button></div></div>
+<div class="context-meta"><code id="contextEndpoint"></code><div class="session-status"><span class="badge" id="phase">接続確認中</span><span class="badge" id="wireMode"></span></div></div><div class="session-controls"><button class="primary" id="runtimeToggle">通信を開始</button></div></div>
 
 <nav id="navigation"><section aria-label="接続" class="nav-group"><h2>接続</h2><a data-app="server" data-view="hosting" href="#hosting"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>公開デバイス</a><a data-view="connections" href="#connections"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>BACnet接続</a><a data-app="client" data-view="devices" href="#devices"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>機器を探す</a></section><section aria-label="データ操作" class="nav-group"><h2>データ操作</h2><a data-view="objects" href="#objects"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>オブジェクト</a><a data-app="client" data-view="subscriptions" href="#subscriptions"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>COV監視</a><a data-view="alarms" href="#alarms"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>アラーム</a></section><section aria-label="機器機能" class="nav-group"><h2>機器機能</h2><a data-view="planner" href="#planner"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>スケジュール・日付</a><a data-view="history" href="#history"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>トレンドログ</a><a data-view="files" href="#files"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>ファイル</a></section><section aria-label="保守" class="nav-group"><h2>保守</h2><a data-view="certificates" href="#certificates"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>証明書</a><a data-view="backup" href="#backup"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>バックアップ</a><a data-view="events" href="#events"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>操作履歴</a><a data-view="diagnostics" href="#diagnostics"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>通信診断</a></section><section aria-label="開発" class="nav-group"><h2>開発</h2><a data-app="client" data-view="services" href="#services"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>サービス実行</a><a data-view="profile" href="#profile"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>設定JSON</a><a data-view="vendor" href="#vendor"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>独自型の定義</a><a data-view="catalog" href="#catalog"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>型・サービス一覧</a></section></nav>
-<button class="theme" id="themeToggle">ダーク表示</button>
+
 </aside>
 <main id="main" tabindex="-1">
 <header class="page-heading"><div class="breadcrumb"><a hidden="" href="#hosting" id="pageBack">一覧へ戻る</a></div><div class="heading-line"><h1 id="pageTitle" tabindex="-1"></h1><div aria-live="polite" class="notice" data-visible="false" hidden="" id="notice" role="status">
@@ -37,15 +37,16 @@
 <div class="summaryline"><span><strong id="hostTotal">0</strong> デバイス</span><span><strong id="hostRunning">0</strong> 公開中</span><span><strong id="hostPoints">0</strong> オブジェクト</span><span class="error-text" id="hostProblems"></span><button class="quiet" id="hostReload">更新</button><button class="primary" id="hostNew">デバイスを追加</button></div>
 <div class="tablebar"><input aria-label="ホストデバイスを絞込" id="hostFilter" placeholder="デバイス名・IDで絞込" type="search"/><span class="count" id="hostCount"></span></div>
 <div class="tablewrap surface"><table class="records" data-name-column="1" data-wide-columns="4" role="table"><thead><tr><th>デバイス</th><th>Device ID</th><th>公開状態</th><th>BACnet公開先</th><th>オブジェクト</th><th>起動時</th><th>操作</th></tr></thead><tbody id="hostRows"></tbody></table></div>
-</section><section class="view" hidden="" id="view-connections"><div class="section-toolbar"><input aria-label="接続を検索" id="connectionFilter" placeholder="接続名・宛先で検索" type="search"/><span class="count" id="connectionCount"></span><button class="quiet" id="destinationReload">更新</button><button class="primary" id="destinationNew">接続を追加</button></div>
+</section><section class="view" hidden="" id="view-connections"><div class="section-toolbar"><input aria-label="接続を検索" id="connectionFilter" placeholder="接続名・宛先で検索" type="search"/><span class="count" id="connectionCount"></span><button class="quiet" id="destinationReload">更新</button><button class="primary" id="destinationNew">IPを指定して登録</button></div>
 <div class="tablewrap"><table class="records" data-name-column="1" data-wide-columns="3,4" role="table"><thead><tr><th>接続名</th><th>方式</th><th>接続元</th><th>宛先</th><th>Device ID</th><th>操作</th></tr></thead><tbody id="destinationRows"></tbody></table><p class="empty" id="destinationsEmpty">接続がありません</p></div></section>
 <section class="view" id="view-devices">
-<form class="toolbar surface" id="discoveryForm"><label>探索範囲<select id="discoveryScope"><option value="selected">選択中の接続先</option><option value="broadcast">接続中のネットワーク</option></select></label>
+<div class="section-toolbar discovery-link"><span id="discoveryLinkState" role="status">通信未設定</span><button id="discoverySetup" type="button">通信設定</button></div>
+<form class="toolbar surface" id="discoveryForm"><label>探索範囲<select id="discoveryScope"><option value="broadcast">接続中のネットワーク</option><option value="selected">選択した機器のみ</option></select></label>
 <label>Device下限<input id="discoveryLow" inputmode="numeric" max="4194302" min="0" type="number"/></label>
 <label>Device上限<input id="discoveryHigh" inputmode="numeric" max="4194302" min="0" type="number"/></label>
-<button class="primary" data-needs-runtime="" id="discoverButton">探索</button>
+<button class="primary" id="discoverButton">探索</button>
 </form>
-<div class="tablebar"><h2>検出デバイス</h2><span class="count" id="deviceCount">0台</span></div>
+<div class="tablebar"><h2>検出デバイス</h2><span class="count" id="deviceCount">0台</span><span id="discoveryStatus" role="status">未探索</span></div>
 <div class="tablewrap surface">
 <table class="records" data-name-column="2" data-wide-columns="" role="table"><thead><tr><th>Device ID</th><th>アドレス</th><th>Vendor ID</th><th>最大APDU</th><th>分割転送</th><th>操作</th></tr></thead><tbody id="deviceRows"></tbody></table>
 <p class="empty" id="devicesEmpty">探索結果はありません。</p>
@@ -202,13 +203,13 @@
 </section>
 <section class="view" hidden="" id="view-host-new"><form class="form-surface" id="hostCreateForm"><div class="tablebar"><h2 class="sr-only">新しいBACnetデバイス</h2></div><dl class="key-values" id="hostTemplateSummary"></dl>
 <div class="toolbar"><label class="grow">デバイス名<input id="hostCreateName" maxlength="128" placeholder="AHU-01" required=""/></label><label>Device ID<input id="hostCreateInstance" max="4194302" min="0" required="" type="number"/></label><label class="check"><input id="hostCreateAuto" type="checkbox"/>アプリ起動時に公開</label><button class="primary" id="hostCreateSubmit">デバイスを作成</button></div>
-</form></section><section class="view" hidden="" id="view-host-edit"><form class="form-surface" id="hostEditForm"><div class="tablebar"><h2 class="sr-only" id="hostEditTitle">デバイス設定</h2></div><div class="toolbar"><label class="grow">名前<input id="hostEditName" maxlength="128" required=""/></label><label>Device ID<input id="hostEditInstance" max="4194302" min="0" required="" type="number"/></label><label class="grow">説明<input id="hostEditDescription" maxlength="1024"/></label></div><div class="toolbar"><label class="check"><input id="hostEditAccept" type="checkbox"/>BACnetからの書込みを受け付ける</label><label class="check"><input id="hostEditAuto" type="checkbox"/>アプリ起動時に公開</label><button class="primary" id="hostEditSave">設定を保存</button></div><div class="field-status" id="hostEditState"></div></form></section><section class="view" hidden="" id="view-point-edit"><form class="form-surface" id="pointForm">
+</form></section><section class="view" hidden="" id="view-host-edit"><form class="form-surface" id="hostEditForm"><div class="tablebar"><h2 class="sr-only" id="hostEditTitle">デバイス設定</h2></div><div class="toolbar"><label class="grow">名前<input id="hostEditName" maxlength="128" required=""/></label><label>Device ID<input id="hostEditInstance" max="4194302" min="0" required="" type="number"/></label><label class="grow">説明<input id="hostEditDescription" maxlength="1024"/></label></div><div class="toolbar"><label class="check"><input id="hostEditAuto" type="checkbox"/>アプリ起動時に公開</label><button class="primary" id="hostEditSave">設定を保存</button></div><div class="field-status" id="hostEditState"></div></form></section><section class="view" hidden="" id="view-point-edit"><form class="form-surface" id="pointForm">
 <div class="tablebar"><h2 class="sr-only" id="pointFormTitle">オブジェクトを追加</h2></div>
 <div class="toolbar"><label>種別<select id="pointType"><option>analog-input</option><option>analog-output</option><option>analog-value</option><option>binary-input</option><option>binary-output</option><option>binary-value</option><option>multi-state-input</option><option>multi-state-output</option><option>multi-state-value</option></select></label><label>Instance<input id="pointInstance" max="4194302" min="0" required="" type="number" value="1"/></label><label class="grow">名前<input id="pointName" maxlength="128" required=""/></label><label>初期値（JSON）<input id="pointValue" required="" value="0"/></label><label>単位<input id="pointUnits" list="unitNames" value="no-units"/></label><datalist id="unitNames"><option value="degrees-celsius"><option value="percent"><option value="no-units"><option value="kilowatts"></option></option></option></option></datalist></div>
 <div class="toolbar"><label class="check"><input id="pointCommandable" type="checkbox"/>優先順位付き出力</label><label class="grow">追加プロパティ（JSON）<textarea id="pointExtra" rows="7" spellcheck="false">{}</textarea></label><button class="primary" id="pointSave">保存</button></div>
 </form></section><section class="view" hidden="" id="view-object-detail"><div aria-label="選択オブジェクトの詳細" class="object-detail" id="inspector">
 <div class="tablebar"><h2 class="sr-only" id="selectedName">プロパティ</h2></div>
-<div class="detail-grid"><div class="read-pane"><p class="identifier" id="selectedObject"></p><form id="readForm"><h2>プロパティ</h2>
+<div class="detail-grid"><div class="read-pane"><p class="identifier" id="selectedObject"></p><form id="readForm"><h2>値の読取り</h2>
 <label>プロパティ<input id="propertyId" list="propertyNames" required="" spellcheck="false" value="present-value"/></label>
 <datalist id="propertyNames"></datalist>
 <div class="toolbar">
@@ -284,5 +285,10 @@
 <div class="form-actions"><span class="save-state" id="networkRevision"></span><button class="quiet" id="networkReload" type="button">保存済みに戻す</button><button class="primary" id="networkApply">保存して接続</button></div>
 </form></section><section class="view" hidden="" id="view-event-detail"><pre class="result" id="eventDetail"></pre></section></main>
 </div>
+<dialog id="workspaceDialog" aria-labelledby="dialogTitle">
+<header class="dialog-heading"><h2 id="dialogTitle" tabindex="-1"></h2><button id="dialogClose" type="button" aria-label="閉じて一覧に戻る">閉じる <kbd>Esc</kbd></button></header>
+<div id="dialogNoticeSlot"></div><div id="dialogBody"></div>
+</dialog>
+<div id="rowMenu" role="menu" aria-label="行の操作" hidden></div>
 </body>
 </html>

@@ -99,7 +99,7 @@ async def test_duplicate_ids_bindings_and_revision_guards(console):
     assert (await api.post(f"/api/hosting/{a['id']}/start",json={})).status_code==200
     denied=await api.post(f"/api/hosting/{b['id']}/start",json={})
     assert denied.status_code==409 and denied.json()["error"]["code"]=="binding_in_use"
-    assert (await api.put(f"/api/hosting/{a['id']}",json={"profile":a["profile"],"expected_revision":a["revision"]})).status_code==409
+    assert (await api.put(f"/api/hosting/{a['id']}",json={"profile":a["profile"],"expected_revision":a["revision"]})).status_code==200
     assert (await api.delete(f"/api/hosting/{b['id']}?expected_revision=1")).status_code==409
 
 async def test_configured_objects_and_local_values_are_real_and_persisted(console):
@@ -161,3 +161,70 @@ def test_hosting_is_server_function_not_a_client_copy():
             assert client.get("/api/hosting").status_code==404
             assert client.post("/api/hosting",json={"name":"wrong","instance":1},headers=HEADERS).status_code==404
     finally:store.close()
+
+async def test_add_edit_delete_objects_and_add_device_without_stopping_publication(console):
+    api, app, store = console
+    assert (await api.post('/api/runtime/start', json={})).status_code == 200
+    runtime = app.state.hosting.get('default')
+    application, started = runtime.app, runtime.started
+    output = application.get_object_id(__import__('bacpypes3.primitivedata', fromlist=['ObjectIdentifier']).ObjectIdentifier('analog-output,1'))
+    assert (await api.put('/api/hosting/default/value', json={'object_id':'analog-output,1','value':29.5,'priority':8})).status_code == 200
+    cp=default_profile('client');cp.network.address=f'127.0.0.1:{port()}'
+    cs=Store(':memory:',cp);client=Runtime(cs,'client');await client.start()
+    address=runtime.profile.network.address
+    try:
+        revision=store.profile()[0]
+        point={'identifier':'analog-value,90','name':'Live added','commandable':True,
+               'properties':{'present-value':14.0,'relinquish-default':14.0,'units':'degrees-celsius','cov-increment':.1}}
+        created=await api.put('/api/hosting/default/objects',json={'expected_revision':revision,'point':point})
+        assert created.status_code==200,created.text
+        assert runtime.app is application and runtime.started==started and runtime.transport_ready()
+        assert await client.read(Read(address=address,object_id='analog-value,90'))==14.0
+        assert await client.read(Read(address=address,object_id='analog-output,1'))==29.5
+        assert runtime.app.get_object_id(output.objectIdentifier) is output
+        # No write-unlock request and no deadline, including a stale legacy timer.
+        client.armed_until=-1
+        await client.write(Write(address=address,object_id='analog-value,90',value=18.0,priority=8))
+        assert await client.read(Read(address=address,object_id='analog-value,90'))==18.0
+        point['properties']['present-value']=16.0;point['properties']['relinquish-default']=16.0
+        changed=await api.put('/api/hosting/default/objects',json={'expected_revision':created.json()['revision'],'point':point,'original_identifier':'analog-value,90'})
+        assert changed.status_code==200,changed.text
+        assert await client.read(Read(address=address,object_id='analog-value,90'))==16.0
+        # A new Device can be created and published while the first one stays online.
+        other=await create(api,'Added during publication',220009)
+        assert (await api.post(f"/api/hosting/{other['id']}/start",json={})).status_code==200
+        assert runtime.app is application and runtime.started==started
+        assert await client.read(Read(address=address,object_id='analog-output,1'))==29.5
+        deleted=await api.delete('/api/hosting/default/objects/analog-value,90?expected_revision='+str(changed.json()['revision']))
+        assert deleted.status_code==200,deleted.text
+        assert runtime.app is application and runtime.started==started
+        object_list=await client.read(Read(address=address,object_id='device,100001',property_id='object-list'))
+        assert 'analog-value,90' not in object_list
+        assert all(p.identifier!='analog-value,90' for p in store.profile()[1].objects)
+    finally:
+        await client.stop();cs.close()
+
+async def test_live_profile_persistence_failure_keeps_objects_and_metadata(console, monkeypatch):
+    from workbench.models import Point
+    from workbench.errors import WorkbenchError
+    api, app, store=console
+    await api.post('/api/runtime/start',json={})
+    runtime=app.state.hosting.get('default');application=runtime.app
+    identifiers=dict(application.objectIdentifier);names=dict(application.objectName)
+    revision,profile=store.profile();profile.device.name='Must roll back'
+    profile.objects.append(Point(identifier='analog-value,90',name='Uncommitted',properties={'present-value':1.0,'units':'no-units'}))
+    def fail(*args):raise WorkbenchError('storage_failed','test injected write failure',500)
+    monkeypatch.setattr(store,'save_profile',fail)
+    with pytest.raises(WorkbenchError):await runtime.save(profile,revision)
+    assert application.objectIdentifier==identifiers and application.objectName==names
+    assert str(application.device_object.objectName)=='Workbench Server'
+    assert store.profile()[0]==revision
+    assert runtime.transport_ready()
+    await asyncio.sleep(.05)
+
+async def test_no_arbitrary_32_host_cap(console):
+    api, app, store=console
+    for i in range(33):
+        response=await api.post('/api/hosting',json={'name':f'Device {i}','instance':330000+i})
+        assert response.status_code==200,response.text
+    assert len(app.state.hosting.runtimes)==34

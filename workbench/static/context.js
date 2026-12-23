@@ -13,7 +13,7 @@ function localAddress(){
 function targetAddress(){
   if(isServer())return localAddress();
   const selected=contextState.target;
-  if(!selected)throw new Error("「BACnet接続」で接続先を追加・選択してください。");
+  if(!selected)throw new Error("「機器を探す」で探索し、一覧から機器を選択してください。");
   if(state.status.network.transport!==selected.transport)throw new Error("選択した接続先と通信方式が異なります。「BACnet接続」で変更してください。");
   return selected.address;
 }
@@ -45,7 +45,7 @@ function syncTargets(items){
   const previous=contextState.target;
   if(!contextState.targetId)contextState.targetId=stored("bacnet.target.id");
   contextState.target=items.find(d=>d.id===contextState.targetId)||null;
-  if(!contextState.target && items.length===1){contextState.target=items[0];contextState.targetId=items[0].id;}
+  
   if(!contextState.target){contextState.targetId="";}
   $("activeTarget").replaceChildren(node("option",{value:""},"接続先を選択"),...items.map(d=>node("option",{value:d.id},d.name)));
   $("activeTarget").value=contextState.targetId;
@@ -75,8 +75,8 @@ async function useDiscoveredDevice(address,instance){
     const {id,revision,name,transport,address:originalAddress,network}=destination;
     destination=await api("/api/connections/"+id,"PUT",{expected_revision:revision,destination:{name,transport,address:originalAddress,instance,network:network||null}});
   }
-  if(!destination){destination=await api("/api/connections","POST",{name:"Device "+instance,transport:state.status.network.transport,address,instance});}
-  await loadDestinations();selectTarget(destination);
+  if(!destination){destination=await api("/api/connections","POST",{name:"Device "+instance,transport:state.status.network.transport,address,instance,network:state.status.network});}
+  const discovered=state.devices;await loadDestinations();selectTarget(destination);state.devices=discovered;renderDevices();
 }
 async function initializeContext(){
   const health=await api("/health");state.kind=health.role;state.hostId="default";

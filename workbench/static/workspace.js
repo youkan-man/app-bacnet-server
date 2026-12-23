@@ -6,6 +6,14 @@ const routeState={scroll:new Map(),sequence:0,hash:"",restoring:false};
 function transportLabel(value){return {ipv4:"IPv4",ipv6:"IPv6",sc:"BACnet/SC",mstp:"MS/TP"}[value]||value;}
 function navigateWorkspace(view,push=true,path=null){
   if(view==="security")view="certificates";
+  if(typeof modalViews!=="undefined"&&modalViews.has(view)){
+    if(!dialogState.view&&!titles[state.view])state.view=isServer()?"hosting":"devices";
+    openWorkspaceModal(view,path);return;
+  }
+  if(typeof dialogState!=="undefined"&&dialogState.view){
+    const base=dialogState.base;closeWorkspaceModal(true);
+    if(view===base)return;
+  }
   if(view==="connections"&&isServer()){
     openConnectionEditor(null,push).catch(e=>notice(e.message,true));return;
   }
@@ -42,7 +50,7 @@ function navigateWorkspace(view,push=true,path=null){
 }
 async function restoreWorkspaceRoute(path){
   const parts=(path||"").split("/"),id=parts[1]?decodeURIComponent(parts[1]):null;
-  if(parts[0]==="connections"&&id){await loadDestinations();await openConnectionEditor(id==="new"||id==="local"?null:id,false,parts[2]==="copy");return;}
+  if(parts[0]==="connections"&&id){await loadDestinations();await openConnectionEditor(id==="new"||id==="local"?null:id,false,parts[2]==="copy",id==="local");return;}
   if(parts[0]==="hosting"&&id){
     if(id==="new"){openNewHost(false);return;}
     await refreshHosts();const host=contextState.hosts.find(h=>h.id===id);if(!host)throw new Error("デバイスが見つかりません。");editHost(host,false);return;
@@ -53,7 +61,11 @@ async function restoreWorkspaceRoute(path){
     if(parts[2]==="edit"){editPoint(id,false);return;}
     const row=state.objects.find(r=>r.identifier===id);if(!row)throw new Error("オブジェクトが見つかりません。");openInspector(row,null,false);return;
   }
-  showView(titles[parts[0]]?parts[0]:isServer()?"hosting":"connections",false);
+  showView(titles[parts[0]]?parts[0]:isServer()?"hosting":"devices",false);
+  let pending;try{pending=JSON.parse(sessionStorage.getItem("bacnet.modal.v1")||"null");}catch(_){}
+  if(pending&&pending.base===state.view&&pending.kind===state.kind&&pending.host===state.hostId&&pending.target===contextState.targetId&&pending.path.includes("/")){
+    try{await restoreWorkspaceRoute(pending.path);}catch(e){sessionStorage.removeItem("bacnet.modal.v1");throw e;}
+  }
 }
 $("pageBack").addEventListener("click",event=>{event.preventDefault();showView(pageRoutes[state.view]?.[0]||"hosting");});
 $("menuToggle").addEventListener("click",()=>{
