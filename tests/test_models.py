@@ -10,6 +10,7 @@ def test_defaults():
     assert len(server.objects) == 4
     assert "accept_network_writes" not in server.device.model_dump()
     assert not server.network.allow_broadcast
+    assert client.network.allow_broadcast
 
 
 @pytest.mark.parametrize("instance", [-1, 4194303, 9999999])

@@ -120,7 +120,9 @@ BACnetのネットワークや宛先を制限しません。Host許可リスト�
 
 ## ネットワーク
 
-IPv4では `network.address` にホストのIPv4／プレフィックス／UDPポート、`allowed_networks` は空配列が既定で宛先制限なしです。必要な場合だけ許可CIDRを指定します。ブロードキャストは `allow_broadcast: true` と探索先 `*` で明示します。Foreign Device／BBMD設定はloopbackで登録・配信を試験していますが、実サブネット間の相互運用は別途検証が必要です。
+IPv4では `network.address` にホストのIPv4／プレフィックス／UDPポート、`allowed_networks` は空配列が既定で宛先制限なしです。必要な場合だけ許可CIDRを指定します。探索先 `*` は `allow_broadcast: true` で使用できます。クライアントの新規プロファイルは有効、サーバーの新規プロファイルは無効です。保存済み設定は維持します。Foreign Device／BBMD設定はloopbackで登録・配信を試験していますが、実サブネット間の相互運用は別途検証が必要です。
+
+IPv4 の宛先を指定して探索すると、指定した IP と UDP ポートから届く I-Am を探索時間内に収集します。ルーター配下の機器は `2000:0x000002@192.0.2.10:47809` のようにネットワーク番号、MAC、ルーターのアドレスを組み合わせて保存します。再起動後もこの経路で読み書きし、ルーターの IP にも許可 CIDR を適用します。アドレス指定時の探索は指定先へのユニキャスト1回です。
 
 IPv6は `transport: ipv6`、`address: "[::1]:47808"` 等、重複しない3バイトの `ipv6_vmac` を設定します。CIDR制限は任意です。APIはIPv6アドレスから実BVLL要求でVMACを解決します。リンクローカル／マルチキャストには `ipv6_interface` を明示します。IPv6 Foreign Device／BBMDは未統合です。
 

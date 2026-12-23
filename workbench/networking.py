@@ -48,6 +48,25 @@ def endpoint(value: str, transport: str) -> tuple[str, int]:
     return host, port
 
 
+def routed_ipv4(value: str) -> tuple[int, bytes, str]:
+    """Parse a BACnet remote station and its explicit IPv4 next hop."""
+    match = re.fullmatch(
+        r"([0-9]{1,5}):(0x(?:[0-9a-fA-F]{2}){1,6}|[0-9]{1,3})@([0-9.]+(?::[0-9]{1,5})?)",
+        value,
+    )
+    if not match:
+        raise ValueError("Use network:MAC@IPv4[:port] for a routed BACnet station")
+    network, station, router = match.groups()
+    if not 1 <= int(network) <= 65534:
+        raise ValueError("BACnet network must be 1..65534")
+    mac = bytes.fromhex(station[2:]) if station.startswith("0x") else bytes([int(station)])
+    host, port = endpoint(router, "ipv4")
+    ip = ipaddress.IPv4Address(host)
+    if ip.is_multicast or ip.is_unspecified or int(ip) == 0xFFFFFFFF:
+        raise ValueError("The router must be a unicast IPv4 endpoint")
+    return int(network), mac, f"{ip}:{port}"
+
+
 async def resolve_endpoint(value: str, transport: str, timeout: float) -> list[str]:
     host, port = endpoint(value, transport)
     try:
@@ -100,7 +119,9 @@ class Destination(Model):
             raise ValueError("Local and remote transport must match")
         if self.name != self.name.strip() or any(ord(c)<32 for c in self.name):
             raise ValueError("Use a non-empty destination name without control characters")
-        if self.transport in {"ipv4","ipv6"}:
+        if self.transport == "ipv4" and "@" in self.address:
+            routed_ipv4(self.address)
+        elif self.transport in {"ipv4","ipv6"}:
             endpoint(self.address,self.transport)
         elif self.transport=="sc":
             if not re.fullmatch(r"0x[0-9a-fA-F]{12}",self.address) or self.address.lower() in {"0x000000000000","0xffffffffffff"}:

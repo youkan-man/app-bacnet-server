@@ -335,7 +335,7 @@ def default_profile(role: str) -> Profile:
     return Profile(
         device=Device(instance=100002 if client else 100001,
                       name="Workbench Client" if client else "Workbench Server"),
-        network=Network(address="0.0.0.0:47808"),
+        network=Network(address="0.0.0.0:47808", allow_broadcast=client),
         objects=[] if client else [
             Point(identifier="analog-input,1", name="Zone temperature",
                   properties={"present-value": 22.4, "units": "degrees-celsius",

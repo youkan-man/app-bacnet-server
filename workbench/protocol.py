@@ -12,13 +12,14 @@ from typing import Any
 from bacpypes3.app import Application
 from bacpypes3.apdu import (
     ConfirmedRequestPDU, Error, ErrorRejectAbortNack, ErrorSequence, SimpleAckPDU,
-    WritePropertyRequest, WritePropertyMultipleRequest,
+    WhoIsRequest, WritePropertyRequest, WritePropertyMultipleRequest,
 )
 from bacpypes3.basetypes import ErrorType, PropertyReference, PropertyValue, WriteAccessSpecification
 from bacpypes3.constructeddata import Array, Sequence
 from bacpypes3.json import json_to_sequence
-from bacpypes3.pdu import Address, LocalBroadcast
+from bacpypes3.pdu import Address, IPv4Address, LocalBroadcast, RemoteStation
 from bacpypes3.primitivedata import Null, ObjectIdentifier, Unsigned
+from bacpypes3.settings import settings as bacpypes_settings
 
 from .event_services import EventServices
 from .object_services import ObjectServices
@@ -40,6 +41,43 @@ PROTOCOL_ERRORS = (ErrorRejectAbortNack, ErrorSequence)
 class GuardedApplication(ObjectServices, EventServices, MSTPApplicationMixin, IPv6ApplicationMixin, Application):
     """Observe real services; property/service implementations decide writability."""
     event_sink = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._directed_discoveries = set()
+
+    async def do_IAmRequest(self, apdu):
+        await super().do_IAmRequest(apdu)
+        for collect in self._directed_discoveries:
+            collect(apdu)
+
+    async def discover_at_router(self, target, request):
+        # BACpypes' station Who-Is future completes on the first matching
+        # station, dropping routed I-Ams. Send one unicast and collect only
+        # replies arriving via that exact IP and port during this request.
+        replies = {}
+
+        def collect(iam):
+            source = iam.pduSource
+            peer = source.addrRoute if isinstance(source, RemoteStation) else source
+            if peer != target:
+                return
+            instance = int(iam.iAmDeviceIdentifier[1])
+            if request.low is not None and not request.low <= instance <= request.high:
+                return
+            replies[(source, instance)] = iam
+
+        who_is = WhoIsRequest(destination=target)
+        if request.low is not None:
+            who_is.deviceInstanceRangeLowLimit = request.low
+            who_is.deviceInstanceRangeHighLimit = request.high
+        self._directed_discoveries.add(collect)
+        try:
+            await self.request(who_is)
+            await asyncio.sleep(request.timeout)
+        finally:
+            self._directed_discoveries.discard(collect)
+        return list(replies.values())
 
     async def indication(self, apdu):
         name = type(apdu).__name__
@@ -143,8 +181,16 @@ class Runtime:
             if profile.network.allowed_networks and not any(ip in ipaddress.ip_network(n) for n in profile.network.allowed_networks):
                 raise WorkbenchError("destination_denied","Destination is outside configured IPv6 networks",403)
             return address
+        if "@" in value:
+            from .networking import routed_ipv4
+            try:
+                network, mac, router = routed_ipv4(value)
+            except ValueError as exc:
+                raise WorkbenchError("invalid_address", str(exc), 422) from exc
+            # Apply the same unicast and CIDR policy even for saved routes.
+            return RemoteStation(network, mac, route=self.target(router))
         if "/" in value or value.count(":") > 1:
-            raise WorkbenchError("unsupported_address", "Use literal IPv4[:UDP-port]; routed addresses are not integrated", 422)
+            raise WorkbenchError("unsupported_address", "Use IPv4[:port] or network:MAC@IPv4[:port]", 422)
         try:
             ip = ipaddress.IPv4Address(value.split(":")[0])
             port = int(value.split(":")[1]) if ":" in value else 47808
@@ -168,7 +214,9 @@ class Runtime:
         from .networking import resolve_endpoint
         app = self._live()
         generation = self._generation
-        if value not in (None, "*") and self.profile.network.transport in {"ipv4","ipv6"}:
+        if self.profile.network.transport == "ipv4" and value and "@" in value:
+            target = self.target(value, broadcast)
+        elif value not in (None, "*") and self.profile.network.transport in {"ipv4","ipv6"}:
             try:
                 candidates=await resolve_endpoint(value,self.profile.network.transport,self.profile.network.timeout_seconds)
             except ValueError as exc:
@@ -226,10 +274,18 @@ class Runtime:
             elif profile.network.transport=="ipv6":
                 app=build_ipv6_application(GuardedApplication,profile)
             else:
+                # Keep the next hop in RemoteStation keys from startup. Never
+                # toggle this global setting around individual transactions.
+                bacpypes_settings.route_aware = True
                 app=GuardedApplication.from_args(args)
                 from .ipv4_transport import use_exact_ipv4_self_endpoint
                 for layer in app.link_layers.values():
                     use_exact_ipv4_self_endpoint(layer.server)
+                    # A wildcard or host-only address has no directed subnet
+                    # broadcast in BACpypes. Send from the same local socket.
+                    if (profile.network.allow_broadcast and profile.network.mode == "normal"
+                            and layer.server.broadcast_address is None):
+                        layer.server.broadcast_address = ("255.255.255.255", layer.server.local_address[1])
             app.event_sink = self.store.event
             app.workbench_profile=profile
             app._created_objects=set()
@@ -529,6 +585,10 @@ class Runtime:
             self._active_operations.discard(task)
 
     def display_peer(self,source):
+        if isinstance(source, RemoteStation) and isinstance(source.addrRoute, IPv4Address):
+            mac = source.addrAddr
+            station = str(mac[0]) if len(mac) == 1 else "0x" + mac.hex()
+            return f"{source.addrNet}:{station}@{source.addrRoute}"
         if self.profile.network.transport=="ipv6":
             layer=next(iter(self.app.link_layers.values()))
             peer=layer.vmac_addr_table[source]
@@ -539,7 +599,10 @@ class Runtime:
         app = self._live()
         target = await self.resolve_target(request.address, broadcast=True)
         async def perform():
-            replies = await app.who_is(request.low, request.high, address=target, timeout=request.timeout)
+            if isinstance(target, IPv4Address) and not app._is_ipv4_broadcast(target):
+                replies = await app.discover_at_router(target, request)
+            else:
+                replies = await app.who_is(request.low, request.high, address=target, timeout=request.timeout)
             result = []
             for reply in replies:
                 await app.device_info_cache.set_device_info(reply)

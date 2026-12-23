@@ -108,8 +108,10 @@ async def test_inbound_writes_follow_properties_not_an_application_gate(peers):
     with pytest.raises(WorkbenchError) as denied:
         await client.read(Read(address="8.8.8.8",object_id="device,1"))
     assert denied.value.code == "destination_denied"
-    with pytest.raises(WorkbenchError):
+    client.profile.network.allow_broadcast = False
+    with pytest.raises(WorkbenchError) as disabled:
         await client.discover_devices(Discover())
+    assert disabled.value.code == "broadcast_disabled"
 
 
 async def test_unknown_property_is_error(peers):
