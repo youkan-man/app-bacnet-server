@@ -1,7 +1,6 @@
 """Build, execute and package the Windows EXE. A failed smoke test prevents release."""
 from __future__ import annotations
 
-import argparse
 from contextlib import ExitStack
 from datetime import datetime, timezone
 import hashlib
@@ -75,7 +74,7 @@ def kill(process):
 
 def smoke(executable: Path, role: str) -> dict:
     for flag in ("--help", "--version"):
-        result = subprocess.run([str(executable), flag], capture_output=True, text=True, timeout=90)
+        result = subprocess.run([str(executable), flag], capture_output=True, text=True, encoding="utf-8", timeout=90)
         assert result.returncode == 0, result.stdout + result.stderr
         assert "BACnet" in result.stdout
     results = {"role": role, "platform": platform.platform(), "checks": ["help", "version"]}
@@ -131,12 +130,20 @@ def smoke(executable: Path, role: str) -> dict:
         read = request(endpoints[0], "/api/read", {"address": f"127.0.0.1:{udp_ports[1]}", "object_id": "device,810002", "property_id": "object-name"}, "POST")
         assert f"Workbench {role.title()}" in json.dumps(read), read
         results["checks"] += ["real inter-process Who-Is/I-Am", "real inter-process ReadProperty"]
+        process, command, env, log = processes[0]
+        duplicate = list(command)
+        duplicate[duplicate.index("--port") + 1] = str(port())
+        rejected = subprocess.run(duplicate, cwd=BUILD, env=env, capture_output=True,
+                                  text=True, encoding="utf-8", timeout=90)
+        assert rejected.returncode != 0, "Two EXEs opened the same state directory"
+        assert "Only one Workbench" in rejected.stdout + rejected.stderr
+        assert request(endpoints[0], "/health")["status"] == "ok"
+        results["checks"].append("second-process state lock protection")
         for base in endpoints:
             request(base, "/api/runtime/stop", {"confirm": "STOP"}, "POST")
         current = request(endpoints[0], "/api/profile")
         current["profile"]["device"]["name"] = "Windows persistence smoke"
         request(endpoints[0], "/api/profile", {"expected_revision": current["revision"], "profile": current["profile"], "confirm": "SAVE"}, "PUT")
-        process, command, env, log = processes[0]
         kill(process)
         second = subprocess.Popen(command, cwd=BUILD, env=env, stdout=log, stderr=subprocess.STDOUT,
                                   creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
@@ -174,6 +181,9 @@ def notices() -> str:
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     if sys.platform != "win32" or platform.machine().lower() not in {"amd64", "x86_64"}:
         raise SystemExit("Build on Windows x64 using 64-bit Python 3.13")
     manifest = json.loads((ROOT / "packaging" / "windows-release.json").read_text(encoding="utf-8"))
@@ -200,7 +210,7 @@ def main():
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     core_lock = ROOT / "core.lock.json"
     build_info = {"version": version, "role": role, "source_commit": commit,
-        "core_commit": json.loads(core_lock.read_text())["commit"] if core_lock.exists() else commit,
+        "core_commit": json.loads(core_lock.read_text(encoding="utf-8"))["commit"] if core_lock.exists() else commit,
         "built_at_utc": datetime.now(timezone.utc).isoformat(), "python": sys.version,
         "pyinstaller": metadata.version("pyinstaller"), "smoke_test": evidence,
         "dependencies": {d.metadata["Name"]: d.version for d in metadata.distributions()}}
@@ -213,7 +223,8 @@ def main():
             bundle.write(path, arcname=f"BACnet-{role.title()}/{path.name}")
     sums = []
     for path in (exe, archive, OUT / "BUILD-INFO.json", OUT / "THIRD-PARTY-NOTICES.txt"):
-        sums.append(hashlib.file_digest(path.open("rb"), "sha256").hexdigest() + "  " + path.name)
+        with path.open("rb") as stream:
+            sums.append(hashlib.file_digest(stream, "sha256").hexdigest() + "  " + path.name)
     (OUT / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="ascii")
     print(json.dumps(evidence, ensure_ascii=False, indent=2))
 

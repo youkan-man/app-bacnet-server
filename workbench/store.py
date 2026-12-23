@@ -11,6 +11,7 @@ from typing import Any
 from .errors import WorkbenchError
 from .audit import AuditChain
 from .models import Profile
+from .process_lock import acquire_process_lock
 
 EVENT_LIMIT = 10_000
 
@@ -20,36 +21,31 @@ class Store:
         self.path = path
         self._lock = threading.RLock()
         self._process_lock = None
+        self.db = None
         if str(path) != ":memory:":
-            import fcntl
             path = Path(path)
             path.parent.mkdir(parents=True, exist_ok=True)
-            self._process_lock = open(path.with_suffix(".lock"), "a+b")
-            try:
-                fcntl.flock(self._process_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                self._process_lock.close()
-                raise RuntimeError("Only one Workbench process may own this state directory") from exc
-        self.db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
-        self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA synchronous=FULL")
-        self.db.execute("PRAGMA busy_timeout=3000")
-        self.db.executescript("""
-            CREATE TABLE IF NOT EXISTS profile (
-                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
-                revision INTEGER NOT NULL,
-                document TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                time TEXT NOT NULL,
-                kind TEXT NOT NULL,
-                document TEXT NOT NULL
-            );
-        """)
-        self.db.execute("INSERT OR IGNORE INTO profile VALUES(1,1,?)",
-                        (initial.model_dump_json(),))
+            self._process_lock = acquire_process_lock(path.with_suffix(".lock"))
         try:
+            self.db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA busy_timeout=3000")
+            self.db.executescript("""
+                CREATE TABLE IF NOT EXISTS profile (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    revision INTEGER NOT NULL,
+                    document TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    time TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    document TEXT NOT NULL
+                );
+            """)
+            self.db.execute("INSERT OR IGNORE INTO profile VALUES(1,1,?)",
+                            (initial.model_dump_json(),))
             self.audit = AuditChain(self.db,path)
             self.profile()  # Corrupt/incompatible persisted configuration fails closed.
         except BaseException:
@@ -122,6 +118,10 @@ class Store:
         return [{"id": i, "time": t, "kind": k, "data": json.loads(d)} for i,t,k,d in reversed(rows)]
 
     def close(self) -> None:
-        self.db.close()
-        if self._process_lock:
-            self._process_lock.close()
+        try:
+            if self.db is not None:
+                self.db.close()
+        finally:
+            if self._process_lock is not None:
+                self._process_lock.close()
+                self._process_lock = None
