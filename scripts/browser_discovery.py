@@ -21,6 +21,10 @@ def port(kind=socket.SOCK_STREAM):
 def screenshot(page,name):
     page.screenshot(path=str(OUT/(name+'.png')),full_page=True)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),name
+    assert page.locator('#role').evaluate('(e)=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1'),name
+    if page.locator('#readResult').is_visible() and page.locator('#readResult').inner_text()=='26.75':
+        assert page.locator('#readResult').bounding_box()['height']<=100,name
+
 
 def main():
     processes=[];logs=[];errors=[];requests=[]
@@ -120,13 +124,19 @@ def main():
                     server.locator('#hostCreateSubmit').click()
                 assert host.value.status==200,host.value.text()
                 expect(server.locator('[data-host-row="default"]')).to_contain_text('公開中')
+                new_row=server.locator('[data-host-row="'+host.value.json()['id']+'"]')
+                with server.expect_response(lambda r:r.url.endswith('/start') and r.request.method=='POST') as published:
+                    row_action(server,new_row,'公開')
+                assert published.value.status==200,published.value.text()
+                expect(new_row).to_contain_text('公開中')
+                expect(server.locator('[data-host-row="default"]')).to_contain_text('公開中')
                 screenshot(server,'live-device-addition')
                 assert not errors,errors
                 assert not any('/write-arm' in url for url,method,body in requests)
                 assert not any('destinationAddress' in (body or '') for url,method,body in requests)
                 (OUT/'discovery-first-browser.json').write_text(json.dumps({'status':'passed','real_broadcast':True,
                     'no_remote_ip_entry':True,'no_saved_peers_before_discovery':True,'keyboard_menu_and_dialog':True,
-                    'no_write_lease':True,'live_additions':True,'screenshots':7,'browser_errors':errors},indent=2))
+                    'no_write_lease':True,'live_additions':True,'second_device_published':True,'screenshots':7,'browser_errors':errors},indent=2))
                 print('Discovery-first, keyboard/modal, lease-free writes and live additions passed.')
                 browser.close()
         finally:
