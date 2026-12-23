@@ -1,6 +1,6 @@
 "use strict";
 // A saved connection is one unit: remote identity + local BACnet transport.
-const networkUI={document:null,revision:0,interfaces:[],destinations:[],editing:null,copySource:null,editorGeneration:0,dirty:false,loaded:false};
+const networkUI={document:null,revision:0,interfaces:[],destinations:[],editing:null,copySource:null,localOnly:false,editorGeneration:0,dirty:false,loaded:false};
 function splitList(value){return value.split(",").map(x=>x.trim()).filter(Boolean);}
 function toggleFields(id,visible){const box=$(id);box.hidden=!visible;for(const field of box.querySelectorAll('input,select'))field.disabled=!visible;}
 
@@ -9,7 +9,7 @@ function networkPort(address=$("networkAddress").value){
   if(match)return match[1];
   // A saved IP with no port uses BACnet's default, even in the client role.
   if(value.startsWith("[")||/^\d+\.\d+\.\d+\.\d+(?:\/\d+)?$/.test(value))return "47808";
-  return String(isServer()?47808:47809);
+  return "47808";
 }
 
 function syncNetworkInputs(){
@@ -19,7 +19,7 @@ function syncNetworkInputs(){
   $("networkHost").value=match?match[1]:address;
   $("networkPrefix").value=kind==="ipv4"&&match?match[2]??"":"";
   if(address)$("networkUDPPort").value=networkPort(address);
-  else if(!$("networkUDPPort").value)$("networkUDPPort").value=String(isServer()?47808:47809);
+  else if(!$("networkUDPPort").value)$("networkUDPPort").value="47808";
 }
 function matchEditedNetworkInterface(){
   const item=networkUI.interfaces.find(x=>x.family===$("networkTransport").value&&x.name+"|"+x.address===$("networkInterface").value);
@@ -132,7 +132,7 @@ function fillNetwork(data){
 }
 async function loadNetwork(force=false){
   const data=await api("/api/network");
-  if(force||!networkUI.dirty)fillNetwork(data);
+  if(force||(!networkUI.dirty&&state.view!=="connection-edit"))fillNetwork(data);
   networkUI.loaded=true;
   await loadDestinations();
   return data;
@@ -151,23 +151,25 @@ function readNetworkForm(){
   if(kind==="ipv6"&&$("networkInterface").value!=="manual")n.ipv6_interface=$("networkInterface").value.split("|")[0];
   return n;
 }
-async function openConnectionEditor(id=null,push=true,copy=false){
+async function openConnectionEditor(id=null,push=true,copy=false,localOnly=false){
   networkUI.editorGeneration++;saveDrafts();
   const data=await api("/api/network");
   const old=id?networkUI.destinations.find(d=>d.id===id):null;
   if(id&&!old)throw new Error("接続が削除されています。一覧を更新してください。");
   if(copy&&isServer())throw new Error("接続の複製はクライアントで使用できます。");
-  networkUI.editing=copy?null:old;networkUI.copySource=copy?id:null;
+  networkUI.editing=copy?null:old;networkUI.copySource=copy?id:null;networkUI.localOnly=localOnly;
   // The old draft is already persisted. Do not let navigation save these newly
   // loaded fields over it before restoreDrafts rehydrates the selected connection.
   draftState.dirty.delete("connection-edit");
   fillNetwork({...data,network:old?.network||data.network});
   $("destinationName").value=copy?copyConnectionName(old.name):old?.name||"";$("destinationAddress").value=old?.address||"";$("destinationInstance").value=old?.instance??"";
-  toggleFields("remoteConnectionFields",!isServer());
+  toggleFields("remoteConnectionFields",!isServer()&&!localOnly);
+  $("networkApply").textContent=isServer()?"保存して公開":localOnly?"適用して探索":"保存して接続";
+  if(localOnly)$("networkBroadcast").checked=true;
   networkUI.dirty=false;
   if(!old&&["0.0.0.0","::"].includes(networkAddressHost($("networkAddress").value))&&chooseNetworkInterface())markNetworkDirty();
-  showView("connection-edit",push,isServer()?"connections/local":id?"connections/"+id+(copy?"/copy":"/edit"):"connections/new");
-  $("pageTitle").textContent=isServer()?"BACnet接続":copy?"接続を複製":old?old.name+"の接続設定":"接続を追加";
+  showView("connection-edit",push,(isServer()||localOnly)?"connections/local":id?"connections/"+id+(copy?"/copy":"/edit"):"connections/new");
+  setWorkspaceTitle((isServer()||localOnly)?"通信設定":copy?"接続を複製":old?old.name+"の接続設定":"IPを指定して登録");
   restoreDrafts();
   if(copy){markNetworkDirty();draftState.dirty.add("connection-edit");saveDraft("connection-edit");$("destinationName").focus({preventScroll:true});$("destinationName").select();}
 }
@@ -185,21 +187,29 @@ $("networkInterface").addEventListener("change",()=>{applyNetworkInterface();mar
 $("networkAddress").addEventListener("input",()=>{matchEditedNetworkInterface();syncNetworkInputs();});
 for(const id of ["networkHost","networkPrefix","networkUDPPort"])$(id).addEventListener("input",updateNetworkAddress);
 $("networkInterfaceRefresh").addEventListener("click",()=>perform($("networkInterfaceRefresh"),"取得中…",refreshNetworkInterfaces));
-$("networkReload").addEventListener("click",()=>perform($("networkReload"),"取得中…",()=>{forgetDraft("connection-edit");return openConnectionEditor(networkUI.editing?.id||networkUI.copySource||null,false,Boolean(networkUI.copySource));}));
+$("networkReload").addEventListener("click",()=>perform($("networkReload"),"取得中…",()=>{forgetDraft("connection-edit");return openConnectionEditor(networkUI.editing?.id||networkUI.copySource||null,false,Boolean(networkUI.copySource),networkUI.localOnly);}));
 $("networkForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("networkApply"),"接続中…",async()=>{
-    const network=readNetworkForm();
+    const network=readNetworkForm(),scan=networkUI.localOnly&&!isServer();
+    if(scan){
+      if(!network.allow_broadcast)throw new Error("探索するにはブロードキャストを有効にしてください。");
+      if(network.transport==="ipv4"&&network.mode!=="foreign"&&(!network.address.includes("/")||Number((network.address.match(/\/(\d+)/)||[])[1])>30))throw new Error("探索に使うNICを選択し、プレフィックスを指定してください。");
+    }
     try{
       let result;
-      if(isServer())result=await api("/api/network","PUT",{network,expected_revision:networkUI.revision,start:true,confirm:"APPLY NETWORK"});
+      if(isServer()||networkUI.localOnly)result=await api("/api/network","PUT",{network,expected_revision:networkUI.revision,start:true,confirm:"APPLY NETWORK"});
       else{
         const destination=readDestinationForm(network);
         result=await api("/api/connections/apply","POST",{network,destination,expected_revision:networkUI.revision,connection_id:networkUI.editing?.id||null,expected_connection_revision:networkUI.editing?.revision||null});
         contextState.targetId=result.connection.id;contextState.target=result.connection;remember("bacnet.target.id",result.connection.id);
       }
+      if(scan){contextState.target=null;contextState.targetId="";remember("bacnet.target.id","");}
       state.status=result.status;invalidateTargetData();forgetDraft("connection-edit");await loadProfile();await loadNetwork(true);controls();
       if(isServer()){await refreshHosts();notice("保存して公開しました。");}
-      else{showView("connections");notice("保存して接続しました。");}
+      else if(scan){
+        showView("devices");$("discoveryScope").value="broadcast";
+        await perform($("discoverButton"),"探索中…",discoverNetwork);
+      }else{showView("connections");notice("保存して接続しました。");}
     }catch(error){await refreshStatus();throw error;}
   });
 });

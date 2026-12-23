@@ -160,8 +160,6 @@ class Hosting:
 
     async def create(self, request:HostedCreate):
         async with self.lock:
-            if len(self.runtimes)>=32:
-                raise WorkbenchError("host_limit","Maximum 32 hosted devices",409)
             source=self.get(request.template_id).store.profile()[1]
             network=source.network.model_copy(deep=True)
             profiles=[r.store.profile()[1] for r in self.runtimes.values()]
@@ -179,7 +177,7 @@ class Hosting:
                 network.address="0x02"+uuid.uuid4().hex[:10]
                 network.secure_connect.device_uuid=uuid.uuid4()
             profile=Profile(device=Device(instance=request.instance,name=request.name,
-                vendor_id=source.device.vendor_id,accept_network_writes=source.device.accept_network_writes),
+                vendor_id=source.device.vendor_id),
                 network=network,vendors=source.vendors)
             self.validate(profile)
             key=uuid.uuid4().hex
@@ -211,7 +209,7 @@ class Hosting:
     async def save(self,key,profile,expected_revision,start_on_boot=None):
         async with self.lock:
             runtime=self.get(key)
-            self.validate(profile,key)
+            self.validate(profile,key,opening=runtime.app is not None)
             revision=await runtime.save(profile,expected_revision)
             if start_on_boot is not None:
                 self.root.db.execute("UPDATE hosted_devices SET start_on_boot=? WHERE id=?",(int(start_on_boot),key))

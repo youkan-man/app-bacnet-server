@@ -3,12 +3,14 @@ from playwright.sync_api import expect
 
 
 def go(page,view):
+    if page.locator("#workspaceDialog").is_visible():page.locator("#dialogClose").click()
     link=page.locator(f'#navigation [data-view="{view}"]')
     if not link.is_visible():page.locator('#menuToggle').click()
     link.click()
 
 
 async def go_async(page,view):
+    if await page.locator("#workspaceDialog").is_visible():await page.locator("#dialogClose").click()
     link=page.locator(f'#navigation [data-view="{view}"]')
     if not await link.is_visible():await page.locator('#menuToggle').click()
     await link.click()
@@ -24,7 +26,7 @@ def select_target(page,address,instance=None,transport="ipv4",name="試験接続
     assert saved.value.status==200,saved.value.text()
     expect(page.locator('#destinationRows')).to_contain_text(name)
     expect(page.locator('#contextEndpoint')).to_contain_text(address)
-    go(page,'devices')
+    go(page,'devices');page.locator('#discoveryScope').select_option('selected')
 
 
 async def select_target_async(page,address,instance=None,transport="ipv4",name="試験接続先"):
@@ -38,18 +40,28 @@ async def select_target_async(page,address,instance=None,transport="ipv4",name="
     response=await saved.value
     assert response.status==200,await response.text()
     await aexpect(page.locator('#contextEndpoint')).to_contain_text(address)
-    await go_async(page,'devices')
+    await go_async(page,'devices');await page.locator('#discoveryScope').select_option('selected')
 
 
-def toggle_theme(page):
-    opened=not page.locator('#themeToggle').is_visible()
-    if opened:page.locator('#menuToggle').click()
-    page.locator('#themeToggle').click()
-    if opened:page.locator('#menuToggle').click()
+def assert_light_theme(page):
+    expect(page.locator('html')).to_have_attribute('data-theme','light')
+    assert page.locator('#themeToggle').count()==0
+
+
+def row_action(page,row,label):
+    row.locator('[data-row-menu]').click()
+    page.locator('#rowMenu').get_by_role('menuitem',name=label,exact=True).click()
+
+
+def expect_no_write_gate(page):
+    # The action is no longer required. Keep old tests asserting the new contract.
+    expect(page.locator('#armToggle,#dialogArm')).to_have_count(0)
 
 
 def click_sidebar(page, control_id):
     """Use the visible mobile navigation just as a user would; never force clicks."""
+    if page.locator('#workspaceDialog').is_visible():
+        page.locator('#dialogClose').click()
     control=page.locator("#"+control_id)
     opened=not control.is_visible()
     if opened:

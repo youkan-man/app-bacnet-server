@@ -162,27 +162,27 @@ def test_certificate_csr_and_activation_need_no_login(console):
     assert not client.cookies
 
 
-def test_write_arm_is_shared_and_resets_on_stop(console):
+def test_legacy_arm_calls_cannot_gate_or_expire_writes(console):
     first, store = console
     assert first.post("/api/runtime/start", headers=H, json={}).status_code == 200
     second = TestClient(first.app)  # Share runtime, not the lifecycle or cookies.
     try:
         assert not first.cookies and not second.cookies
-        assert not second.get("/api/status").json()["write_armed"]
+        assert second.get("/api/status").json()["write_armed"]
         armed = first.post("/api/write-arm", headers=H, json={"confirm": "ENABLE WRITES", "seconds": 30})
         assert armed.status_code == 200
         assert second.get("/api/status").json()["write_armed"]
         assert second.delete("/api/write-arm", headers=H).status_code == 200
-        assert not first.get("/api/status").json()["write_armed"]
+        assert first.get("/api/status").json()["write_armed"]
         second.post("/api/write-arm", headers=H, json={"confirm": "ENABLE WRITES", "seconds": 30})
         assert first.get("/api/status").json()["write_armed"]
         first.app.state.runtime.armed_until = time.monotonic() - 1
-        assert not second.get("/api/status").json()["write_armed"]
+        assert second.get("/api/status").json()["write_armed"]
         first.post("/api/write-arm", headers=H, json={"confirm": "ENABLE WRITES", "seconds": 30})
         assert second.post("/api/runtime/stop", headers=H, json={"confirm": "STOP"}).status_code == 200
-        assert not first.get("/api/status").json()["write_armed"]
+        assert first.get("/api/status").json()["write_armed"]
         assert first.post("/api/runtime/start", headers=H, json={}).status_code == 200
-        assert not second.get("/api/status").json()["write_armed"]
+        assert second.get("/api/status").json()["write_armed"]
     finally:
         second.close()
 

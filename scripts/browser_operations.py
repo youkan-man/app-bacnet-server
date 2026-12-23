@@ -1,3 +1,4 @@
+from browser_helpers import expect_no_write_gate
 from browser_helpers import go, click_sidebar
 """Account-free browser workflows against a live BACnet server (no API mocks)."""
 import json
@@ -61,7 +62,7 @@ def main():
                     expect(page.locator('input[type=password]')).to_have_count(0)
                     assert not context.cookies()
                     shot(page,'direct-console-desktop')
-                    page.locator('#armToggle').click()
+                    expect_no_write_gate(page)
                     go(page,"alarms");page.locator('#alarmRead').click()
                     expect(page.locator('#alarmRows')).to_contain_text('high-limit')
                     shot(page,'operations-alarms-desktop')
@@ -136,16 +137,10 @@ def main():
                     expect(second.locator('#noticeText')).to_contain_text('保存しました')
                     click_sidebar(second,'runtimeToggle')
                     expect(second.locator('#phase')).to_contain_text('公開中')
-                    expect(second.locator('#armToggle')).to_be_enabled()
-                    click_sidebar(second,'armToggle')
-                    expect(second.locator('#armToggle')).to_contain_text('書込み可')
                     # Both browsers see the same transient write-confirmation state.
                     page.bring_to_front()
-                    expect(page.locator('#armToggle')).to_contain_text('書込み可',timeout=10000)
                     second.bring_to_front()
-                    click_sidebar(second,'armToggle')
                     page.bring_to_front()
-                    expect(page.locator('#armToggle')).to_have_text('書込みを許可',timeout=10000)
                     second.bring_to_front()
                     go(second,"events")
                     second.locator('#auditVerify').click()

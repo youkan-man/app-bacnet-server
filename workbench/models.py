@@ -49,7 +49,7 @@ class Model(BaseModel):
 
 
 class Device(Model):
-    accept_network_writes: bool = False
+    accept_network_writes: bool = Field(default=True, deprecated=True, exclude=True)  # Legacy input only; no blanket write gate.
     instance: int = Field(default=100001, ge=0, le=MAX_INSTANCE)
     name: str = Field(default="BACnet Workbench", min_length=1, max_length=128)
     vendor_id: int = Field(default=999, ge=1, le=65535)
@@ -244,7 +244,7 @@ class Profile(Model):
     alarms: list[AlarmSpec] = Field(default_factory=list,max_length=64)
     device: Device = Field(default_factory=Device)
     network: Network = Field(default_factory=Network)
-    objects: list[Point] = Field(default_factory=list, max_length=1000)
+    objects: list[Point] = Field(default_factory=list)
     vendors: list[Vendor] = Field(default_factory=list, max_length=16)
 
     @model_validator(mode="after")
@@ -281,7 +281,7 @@ class Read(Model):
 class Write(Read):
     value: Any = None  # JSON null relinquishes a command at the specified priority.
     priority: int | None = Field(default=None, ge=1, le=16)
-    confirm: Literal["WRITE"]
+    confirm: Literal["WRITE"] = "WRITE"
 
     @field_validator("value")
     @classmethod
@@ -335,7 +335,7 @@ def default_profile(role: str) -> Profile:
     return Profile(
         device=Device(instance=100002 if client else 100001,
                       name="Workbench Client" if client else "Workbench Server"),
-        network=Network(address="0.0.0.0:47809" if client else "0.0.0.0:47808"),
+        network=Network(address="0.0.0.0:47808"),
         objects=[] if client else [
             Point(identifier="analog-input,1", name="Zone temperature",
                   properties={"present-value": 22.4, "units": "degrees-celsius",

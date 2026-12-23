@@ -1,3 +1,4 @@
+from browser_helpers import row_action
 """Real LAN HTTP + two independent BACnet devices; no browser/network mocks."""
 import json
 import os
@@ -11,7 +12,7 @@ import time
 import urllib.request
 
 from playwright.sync_api import sync_playwright,expect
-from browser_helpers import go, select_target, toggle_theme
+from browser_helpers import go, select_target, assert_light_theme
 from workbench.models import default_profile
 from workbench.networking import interfaces
 
@@ -138,7 +139,7 @@ def main():
                 source=next(item for item in initial if item['name']=='別棟')
                 mutations=[]
                 page.on('request',lambda request:mutations.append(request.url) if request.method in ('POST','PUT','DELETE') else None)
-                page.locator('#destinationRows tr').filter(has_text='別棟').locator('[data-copy-destination]').click()
+                row_action(page,page.locator('#destinationRows tr').filter(has_text='別棟'),'複製')
                 expect(page.locator('#view-connection-edit')).to_be_visible()
                 expect(page.locator('#destinationName')).to_have_value('別棟 のコピー')
                 expect(page.locator('#networkHost')).to_have_value('127.0.0.2')
@@ -160,10 +161,10 @@ def main():
                 page.locator('#networkApply').hover()
                 assert button_contrast(page.locator('#networkApply'))>=4.5
                 shot(page,'connections-copy-desktop')
-                toggle_theme(page);page.locator('#networkApply').hover()
+                assert_light_theme(page);page.locator('#networkApply').hover()
                 assert button_contrast(page.locator('#networkApply'))>=4.5
-                shot(page,'connections-copy-dark-desktop')
-                toggle_theme(page)
+                shot(page,'connections-copy-light-desktop')
+                assert_light_theme(page)
                 with page.expect_response(lambda r:r.url.endswith('/api/connections/apply')) as copied:
                     page.locator('#networkApply').click()
                 assert copied.value.status==200,copied.value.text()

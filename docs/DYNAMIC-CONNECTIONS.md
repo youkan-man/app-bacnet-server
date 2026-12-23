@@ -1,6 +1,6 @@
 # Dynamic connection acceptance
 HTTP defaults to 0.0.0.0 on TCP 8080/8081. BACnet uses a separately selected
-local interface/address/UDP port or SC/MS/TP connection. Destination selection
+local interface/address/UDP port or SC/MS/TP connection. Selecting another destination with the same local transport
 does not restart HTTP or BACnet. Local transport changes restart only BACnet.
 
 Network updates use the saved profile revision. Old configuration is not
@@ -29,3 +29,8 @@ verifies restoration after bind failure, and captures desktop/mobile screenshots
 Local interfaces come from the container/process network namespace, not the
 browser's laptop. Remote device reachability still depends on OS routes,
 firewall/VPN and subnet-appropriate BBMD/Foreign Device operation.
+
+Unknown-device discovery never requires a saved destination. New local IPv4 profiles
+use UDP 47808, and Who-Is uses the selected NIC/prefix broadcast domain. I-Am learns
+the remote endpoint. Different UDP ports are separate BACnet/IP networks; changing
+a local port is not a substitute for BBMD/Foreign Device topology.

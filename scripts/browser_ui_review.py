@@ -1,3 +1,4 @@
+from browser_helpers import row_action
 """Full route/viewport review against real server and client HTTP/BACnet processes."""
 import json
 import os
@@ -10,7 +11,7 @@ import time
 import urllib.request
 from datetime import date
 from playwright.sync_api import sync_playwright, expect
-from browser_helpers import toggle_theme,go,select_target
+from browser_helpers import assert_light_theme,go,select_target
 from workbench.models import default_profile, Profile
 
 OUT=Path('artifacts');OUT.mkdir(exist_ok=True)
@@ -44,7 +45,7 @@ def main():
                     except Exception:time.sleep(.1)
                 else:raise RuntimeError('UI runtime not ready')
             with sync_playwright() as pw:
-                browser=pw.chromium.launch()
+                browser=pw.chromium.launch(executable_path=os.getenv("BROWSER_EXECUTABLE_PATH") or None)
                 for role,url in zip(('server','client'),urls):
                     context=browser.new_context(viewport={'width':1440,'height':1000},locale='ja-JP')
                     page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
@@ -52,7 +53,7 @@ def main():
                     page.goto(url);page.wait_for_selector('body[data-ready="true"]')
                     if role=='client':select_target(page,f'127.0.0.1:{up[0]}',100001,name='本館 空調制御盤')
                     assert page.locator('#navigation > .nav-group').count()==5
-                    assert page.locator('dialog,[role="dialog"],iframe').count()==0
+                    assert page.locator("dialog").count()==1 and page.locator("iframe").count()==0
                     views=page.locator('#navigation [data-view]:visible').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.view)')
                     def capture(name,state='loaded'):
                         page.evaluate('window.scrollTo(0,0)')
@@ -90,15 +91,15 @@ def main():
                     if role=='server':
                         go(page,'hosting');page.locator('#hostFilter').fill('本館')
                         before=page.locator('#hostFilter').input_value()
-                        page.locator('#hostNew').click();expect(page.locator('#view-hosting')).not_to_be_visible()
+                        page.locator('#hostNew').click();expect(page.locator('#view-hosting')).to_be_visible()
                         expect(page.locator('#view-host-new')).to_be_visible();page.locator('#hostCreateName').fill('別棟・長い名前の空調制御デバイス')
                         capture('create-desktop','draft')
-                        page.go_back();expect(page.locator('#hostFilter')).to_have_value(before)
-                        page.locator('[data-host-edit="default"]').click();expect(page.locator('#view-hosting')).not_to_be_visible()
+                        page.keyboard.press('Escape');expect(page.locator('#hostFilter')).to_have_value(before)
+                        row_action(page,page.locator('[data-host-row="default"]'),'設定');expect(page.locator('#view-hosting')).to_be_visible()
                         capture('device-edit-desktop','populated')
                     else:
                         go(page,'connections');page.locator('[data-edit-destination]').click()
-                        expect(page.locator('#view-connections')).not_to_be_visible()
+                        expect(page.locator('#view-connections')).to_be_visible()
                         expect(page.locator('#destinationName')).to_have_value('本館 空調制御盤')
                         expect(page.locator('#networkApply')).to_have_text('保存して接続')
                         assert page.locator('#destinationForm,#destinationSave,#networkStart').count()==0
@@ -111,14 +112,14 @@ def main():
                     go(page,'objects');page.locator('#browseButton').click();expect(page.locator('#objectRows')).to_contain_text('Zone temperature')
                     page.locator('#objectFilter').fill('analog-output')
                     page.locator('[data-inspect="analog-output,1"]').click()
-                    expect(page.locator('#view-objects')).not_to_be_visible()
+                    expect(page.locator('#view-objects')).to_be_visible()
                     page.locator('#readButton').click();expect(page.locator('#readResult')).to_contain_text('21')
                     capture('object-detail-desktop')
                     page.reload();page.wait_for_selector('body[data-ready="true"]');expect(page.locator('#view-object-detail')).to_be_visible()
-                    page.locator('#pageBack').click();expect(page.locator('#view-objects')).to_be_visible()
+                    page.locator('#dialogClose').click();expect(page.locator('#view-objects')).to_be_visible()
                     # Theme, small-screen menu, and enlarged text are actual operations.
-                    page.set_viewport_size({'width':390,'height':844});toggle_theme(page)
-                    capture('objects-mobile-dark');go(page,'events');capture('events-mobile-dark')
+                    page.set_viewport_size({'width':390,'height':844});assert_light_theme(page)
+                    capture('objects-mobile-light');go(page,'events');capture('events-mobile-light')
                     page.locator('#menuToggle').click();expect(page.locator('#main')).not_to_be_visible()
                     page.screenshot(path=str(OUT/f'review-{role}-menu-mobile.png'),full_page=True)
                     captures.append({'file':f'review-{role}-menu-mobile.png','role':role,'route':'menu','viewport':page.viewport_size,'state':'open'})
@@ -133,7 +134,7 @@ def main():
                 assert not errors,errors
                 assert not dialogs,dialogs
                 (OUT/'full-ui-review-results.json').write_text(json.dumps({'status':'passed','captures':captures,'browser_errors':errors,'dialogs':dialogs,
-                    'checks':['categorized-navigation','all-role-pages','normal-flow-header','dedicated-editors','browser-back','direct-detail-route','one-connection-form','conditional-transport-fields','stable-status-slot','no-modal','mobile-menu','dark-and-light','enlarged-text']},ensure_ascii=False,indent=2))
+                    'checks':['categorized-navigation','all-role-pages','normal-flow-header','in-place-editors','escape-focus-return','direct-detail-route','one-connection-form','conditional-transport-fields','stable-status-slot','native-modal','mobile-menu','light-only','enlarged-text']},ensure_ascii=False,indent=2))
                 browser.close()
                 print(f'Full UI route review passed: {len(captures)} real screenshots; no mocked API responses.')
         finally:

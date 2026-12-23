@@ -6,9 +6,9 @@ from workbench.models import Profile, Point, Device, Network, Vendor, Write, Dis
 def test_defaults():
     server, client = default_profile("server"), default_profile("client")
     assert server.device.instance != client.device.instance
-    assert server.network.address != client.network.address
+    assert server.network.address == client.network.address == "0.0.0.0:47808"
     assert len(server.objects) == 4
-    assert not server.device.accept_network_writes
+    assert "accept_network_writes" not in server.device.model_dump()
     assert not server.network.allow_broadcast
 
 
@@ -52,12 +52,11 @@ def test_invalid_point(identifier):
         Point(identifier=identifier, name="invalid")
 
 
-def test_reserved_priority_and_confirmation():
+def test_reserved_priority_and_no_application_write_confirmation():
     data = {"address":"127.0.0.1","object_id":"analog-value,1","value":1.0}
     with pytest.raises(ValidationError):
         Write(**data, priority=6, confirm="WRITE")
-    with pytest.raises(ValidationError):
-        Write(**data)
+    assert Write(**data).value == 1.0
 
 
 def test_discovery_bounds():

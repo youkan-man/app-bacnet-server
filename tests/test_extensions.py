@@ -72,17 +72,17 @@ async def test_startup_error_does_not_claim_running():
         store.close()
 
 
-async def test_profile_edit_requires_stop():
+async def test_profile_edit_while_running_preserves_transport():
     profile = default_profile("client")
     profile.network.address = f"127.0.0.1:{port()}"
     store = Store(":memory:",profile)
     runtime = Runtime(store,"client")
     try:
         await runtime.start()
-        with pytest.raises(WorkbenchError) as failure:
-            await runtime.save(profile, 1)
-        assert failure.value.code == "stop_before_edit"
-        assert store.profile()[0] == 1
+        application=runtime.app
+        await runtime.save(profile, 1)
+        assert runtime.app is application and runtime.transport_ready()
+        assert store.profile()[0] == 2
     finally:
         await runtime.stop()
         store.close()

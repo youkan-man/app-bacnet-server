@@ -19,14 +19,12 @@ class ObjectServices:
             identifier=spec.objectIdentifier;kind=identifier[0]
         else:
             kind=spec.objectType
-            available=next((n for n in range(1000) if ObjectIdentifier((kind,n)) not in self.objectIdentifier),None)
+            available=next((n for n in range(4194303) if ObjectIdentifier((kind,n)) not in self.objectIdentifier),None)
             if available is None:
                 raise ExecutionError("resources","noSpaceForObject")
             identifier=ObjectIdentifier((kind,available))
         if kind not in SUPPORTED_CREATE:
             raise ExecutionError("object","unsupportedObjectType")
-        if len(self.objectIdentifier)>=1000:
-            raise ExecutionError("resources","noSpaceForObject")
         if identifier in self.objectIdentifier:
             raise ExecutionError("object","objectIdentifierAlreadyExists")
         defaults={"present-value":0.0,"relinquish-default":0.0,"units":"no-units","cov-increment":0.1}

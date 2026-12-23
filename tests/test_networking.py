@@ -33,7 +33,7 @@ def profile(role,instance=None,value=None):
 def test_defaults_are_not_loopback_restricted():
     settings=Settings()
     assert settings.host=="0.0.0.0" and settings.allowed_hosts==("*",)
-    assert default_profile("client").network.address=="0.0.0.0:47809"
+    assert default_profile("client").network.address=="0.0.0.0:47808"
     assert default_profile("server").network.address=="0.0.0.0:47808"
     assert default_profile("client").network.allowed_networks==[]
     assert "users_file" not in {f.name for f in fields(Settings)}
@@ -115,7 +115,7 @@ async def test_reconfigure_commit_conflict_and_rollback(tmp_path):
         old=s.profile()[1].network
         new=Network(address=f"127.0.0.2:{port()}",timeout_seconds=.5)
         result=await r.reconfigure(NetworkApply(expected_revision=1,network=new,start=True,confirm="APPLY NETWORK"))
-        assert result["revision"]==2 and r.transport_ready() and not r.write_armed
+        assert result["revision"]==2 and r.transport_ready() and r.write_armed
         assert r.profile.network.address==new.address and s.profile()[1].network==new
         with pytest.raises(WorkbenchError) as conflict:
             await r.reconfigure(NetworkApply(expected_revision=1,network=old,start=True,confirm="APPLY NETWORK"))

@@ -41,7 +41,7 @@ class StopRequest(Model):
 
 class ArmRequest(Model):
     confirm: Literal["ENABLE WRITES"]
-    seconds: int = Field(default=600, ge=30, le=900)
+    seconds: int | None = None  # Legacy field; ignored, never a write deadline.
 
 
 class MultipleRead(Model):

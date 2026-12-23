@@ -57,10 +57,6 @@ async def test_priority_array_and_relinquish(peers):
     server, client, address = peers
     read = Read(address=address, object_id="analog-output,1")
     base = {"address":address,"object_id":"analog-output,1","confirm":"WRITE"}
-    with pytest.raises(WorkbenchError) as locked:
-        await client.write(Write(**base, value=25.0, priority=8))
-    assert locked.value.code == "writes_locked"
-    client.arm()
     await client.write(Write(**base, value=25.0, priority=8))
     await client.write(Write(**base, value=19.0, priority=4))
     assert await client.read(read) == 19.0
@@ -103,14 +99,11 @@ async def test_cov_notification_and_cancel(peers):
     assert sub["id"] not in client._tasks
 
 
-async def test_inbound_write_block_and_destination_policy(peers):
+async def test_inbound_writes_follow_properties_not_an_application_gate(peers):
     server, client, address = peers
-    client.arm()
-    server.app.accept_network_writes = False
-    with pytest.raises(WorkbenchError) as rejected:
-        await client.write(Write(address=address,object_id="analog-output,1",value=26.0,priority=8,confirm="WRITE"))
-    assert rejected.value.code == "bacnet_error"
-    assert await client.read(Read(address=address,object_id="analog-output,1")) == 21.0
+    server.app.accept_network_writes = False  # A retired setting cannot reintroduce the gate.
+    await client.write(Write(address=address,object_id="analog-output,1",value=26.0,priority=8))
+    assert await client.read(Read(address=address,object_id="analog-output,1")) == 26.0
     client.profile.network.allowed_networks = ["127.0.0.0/8"]
     with pytest.raises(WorkbenchError) as denied:
         await client.read(Read(address="8.8.8.8",object_id="device,1"))

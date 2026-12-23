@@ -1,4 +1,5 @@
-from browser_helpers import toggle_theme,go
+from browser_helpers import expect_no_write_gate
+from browser_helpers import assert_light_theme,go
 """Real browser + real UDP peers. Captures screenshots for visual review."""
 import json
 import os
@@ -86,7 +87,7 @@ def main():
                 assert reading.value.status == 200
                 expect(page.locator("#readResult")).to_have_text(re.compile(r"^21(?:\.0)?$"))
                 snapshot(page, "server-inspector-desktop")
-                page.locator("#pageBack").click()
+                page.locator("#dialogClose").click()
                 go(page,"profile")
                 draft = page.locator("#profileEditor").input_value()
                 page.locator("#profileEditor").fill(draft + "\n")
@@ -98,7 +99,7 @@ def main():
                 client.on("pageerror", lambda error: errors.append(str(error)))
                 client.goto(urls[1])
                 client.wait_for_selector('body[data-ready="true"]')
-                expect(client.locator("#destinationsEmpty")).to_be_visible()
+                expect(client.locator("#view-devices")).to_be_visible()
                 select_target(client,f"127.0.0.1:{udp_ports[0]}",100001)
                 client.locator("#discoverButton").click()
                 expect(client.locator("#deviceRows")).to_contain_text("100001")
@@ -110,7 +111,7 @@ def main():
                     client.locator("#readButton").click()
                 assert reading.value.status == 200
                 expect(client.locator("#readResult")).to_have_text(re.compile(r"^21(?:\.0)?$"))
-                client.locator("#armToggle").click()
+                expect_no_write_gate(client)
                 expect(client.locator("#writeButton")).to_be_enabled()
                 client.locator("#watchSelected").click()
                 expect(client.locator("#noticeText")).to_contain_text("COV監視を開始")
@@ -139,7 +140,7 @@ def main():
                 client.locator('[data-inspect="analog-output,1"]').click()
                 client.set_viewport_size({"width":390,"height":844})
                 snapshot(client, "client-inspector-mobile")
-                toggle_theme(client)
+                assert_light_theme(client)
                 snapshot(client, "client-inspector-mobile-light")
                 # Long names remain text, and unsupported properties remain errors.
                 client.locator("#propertyId").fill("property-that-does-not-exist")

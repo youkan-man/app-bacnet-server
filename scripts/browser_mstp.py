@@ -66,7 +66,7 @@ async def main():
                 await page.locator("[data-device]").click()
                 await expect(page.locator("#objectRows")).to_contain_text("Temperature setpoint")
                 await page.locator('[data-inspect="analog-output,1"]').click()
-                await page.locator("#armToggle").click()
+                await expect(page.locator("#armToggle,#dialogArm")).to_have_count(0)
                 await expect(page.locator("#writeButton")).to_be_enabled()
                 await page.locator("#writeValue").fill("24.25")
                 await page.locator("#writeButton").click()
@@ -93,7 +93,7 @@ async def main():
                 layer=next(iter(runtime.app.link_layers.values()))
                 layer.process.kill();await layer.process.wait()
                 await expect(page.locator("#phase")).to_have_text("通信異常",timeout=6000)
-                await expect(page.locator("#armToggle")).to_be_disabled()
+                await expect(page.locator("#writeButton")).to_be_disabled()
                 await page.screenshot(path=str(ARTIFACTS/"mstp-disconnected-mobile.png"),full_page=True)
                 assert not errors,errors
                 (ARTIFACTS/"mstp-browser-results.json").write_text(json.dumps({"status":"passed",

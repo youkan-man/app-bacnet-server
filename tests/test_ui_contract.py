@@ -11,9 +11,9 @@ class Structure(HTMLParser):
 def test_no_confirmation_dialog_implementation_remains():
     html=(ROOT/"index.html").read_text()
     parser=Structure();parser.feed(html)
-    assert not any(tag=="dialog" or attrs.get("role")=="dialog" for tag,attrs in parser.tags)
+    assert sum(tag=="dialog" and attrs.get("id")=="workspaceDialog" for tag,attrs in parser.tags)==1
     source="\n".join(p.read_text() for p in ROOT.glob("*.js"))
-    for pattern in [r"\bconfirmOperation\b",r"\bshowModal\b",r"\bconfirm\s*\(",r"\balert\s*\(",r"\bprompt\s*\(",r"beforeunload"]:
+    for pattern in [r"\bconfirmOperation\b",r"\bconfirm\s*\(",r"\balert\s*\(",r"\bprompt\s*\(",r"beforeunload"]:
         assert not re.search(pattern,source),pattern
 
 def test_target_fields_exist_only_in_connection_page():

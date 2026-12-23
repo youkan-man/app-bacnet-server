@@ -38,18 +38,11 @@ PROTOCOL_ERRORS = (ErrorRejectAbortNack, ErrorSequence)
 
 
 class GuardedApplication(ObjectServices, EventServices, MSTPApplicationMixin, IPv6ApplicationMixin, Application):
-    """Enforce inbound mutation policy separately from outbound UI write arming."""
-    accept_network_writes = False
+    """Observe real services; property/service implementations decide writability."""
     event_sink = None
 
     async def indication(self, apdu):
         name = type(apdu).__name__
-        if name not in SAFE_SERVICES | MONITOR_SERVICES and not self.accept_network_writes:
-            if self.event_sink:
-                self.event_sink("wire.blocked", {"service": name, "source": str(apdu.pduSource)})
-            if isinstance(apdu, ConfirmedRequestPDU):
-                await self.response(Error(errorClass="services", errorCode="serviceRequestDenied", context=apdu))
-            return
         if name not in SAFE_SERVICES | MONITOR_SERVICES and self.event_sink:
             self.event_sink("wire.mutation.received", {"service": name, "source": str(apdu.pduSource)})
         await super().indication(apdu)
@@ -65,8 +58,6 @@ class Runtime:
         self.phase = "stopped"
         self.last_error: str | None = None
         self.started = 0.0
-        # One shared accident-prevention state; no identity or account scope.
-        self.armed_until = 0.0
         self._lifecycle = asyncio.Lock()
         self._requests = asyncio.Semaphore(4)
         self.subscriptions: OrderedDict[str, dict] = OrderedDict()
@@ -80,7 +71,8 @@ class Runtime:
 
     @property
     def write_armed(self) -> bool:
-        return time.monotonic() < self.armed_until
+        # Compatibility field for older clients; BACnet writes have no timed UI lease.
+        return True
 
     def status(self) -> dict:
         _, saved = self.store.profile()
@@ -92,7 +84,7 @@ class Runtime:
             "mstp": next((layer.status() for layer in self.app.link_layers.values() if hasattr(layer,"statistics")), None) if self.app else None,
             "device": profile.device.model_dump(), "network": profile.network.model_dump(mode="json"),
             "write_armed": self.write_armed,
-            "arm_seconds_remaining": max(0, int(self.armed_until - time.monotonic())),
+            "arm_seconds_remaining": None, "write_policy": "protocol",
             "uptime_seconds": int(time.monotonic() - self.started) if self.app else 0,
             "last_error": self.last_error, "stats": dict(self.stats),
             "device_count": len(self.devices),
@@ -235,7 +227,9 @@ class Runtime:
                 app=build_ipv6_application(GuardedApplication,profile)
             else:
                 app=GuardedApplication.from_args(args)
-            app.accept_network_writes = profile.device.accept_network_writes and self.role == "server"
+                from .ipv4_transport import use_exact_ipv4_self_endpoint
+                for layer in app.link_layers.values():
+                    use_exact_ipv4_self_endpoint(layer.server)
             app.event_sink = self.store.event
             app.workbench_profile=profile
             app._created_objects=set()
@@ -304,7 +298,6 @@ class Runtime:
     async def _stop_locked(self) -> dict:
         self._generation += 1
         self.phase = "stopping"
-        self.armed_until = 0.0
         tasks = list(self._tasks.values())
         for task in tasks:
             task.cancel()
@@ -373,29 +366,125 @@ class Runtime:
                     "status":self.status(),"changed":True}
 
     async def save(self, profile: Profile, expected_revision: int) -> int:
-        async with self._lifecycle:
-            if self.app or self.phase in {"starting", "stopping"}:
-                raise WorkbenchError("stop_before_edit", "Stop the runtime before editing the profile", 409)
-            return self.store.save_profile(profile, expected_revision)
+        """Apply a profile without a user-imposed stop-before-edit gate.
 
-    def arm(self, seconds: int = 600) -> dict:
-        if not 30 <= seconds <= 900:
-            raise WorkbenchError("invalid_arm_duration", "Arm duration must be 30..900 seconds", 422)
-        self._live()
-        self.armed_until = time.monotonic() + seconds
-        self.store.event("writes.armed", {"seconds": seconds})
+        Ordinary object/device edits retain the transport, unchanged live objects,
+        their current values and subscriptions. Transport/managed-behaviour changes
+        re-open only this runtime, with rollback if opening/persistence fails.
+        """
+        async with self._lifecycle:
+            revision, original = self.store.profile()
+            if revision != expected_revision:
+                raise WorkbenchError("revision_conflict", "Reload the profile before saving", 409)
+            if self.app is None:
+                return self.store.save_profile(profile, revision)
+            stable = ("network", "vendors", "schedules", "calendars", "files", "trends", "alarms")
+            if (profile.device.vendor_id == original.device.vendor_id and
+                    all(getattr(profile, key) == getattr(original, key) for key in stable)):
+                return self._save_live_objects(profile, original, revision)
+            self._reconfiguring = True
+            try:
+                pending=[t for t in self._active_operations if not t.done()]
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
+                try:
+                    await self._stop_locked()
+                    await self._start_locked(profile)
+                    return self.store.save_profile(profile, revision)
+                except BaseException as failure:
+                    if self.app is not None:
+                        await self._stop_locked()
+                    try:
+                        await self._start_locked(original)
+                        recovery = "previous settings and transport restored"
+                    except Exception as restore_error:
+                        recovery = "previous settings retained; reconnect failed: " + str(restore_error)
+                    if isinstance(failure, asyncio.CancelledError):
+                        raise
+                    raise WorkbenchError("profile_apply_failed", f"{failure}; {recovery}", 422) from failure
+            finally:
+                self._reconfiguring = False
+
+    def _save_live_objects(self, profile, original, revision):
+        """Stage the registry synchronously; no request observes half-applied edits.
+
+        Old object resources are released only after the SQLite commit. On a
+        validation/CAS/storage failure the original registries and metadata survive.
+        """
+        from bacpypes3.vendor import get_vendor_info
+        app = self.app
+        info = get_vendor_info(original.device.vendor_id)
+        def oid(point):
+            kind, instance = point.identifier.split(",")
+            return ObjectIdentifier((int(info.object_type(kind)), int(instance)))
+        old = {oid(p): p for p in original.objects} if self.role == "server" else {}
+        new = {oid(p): p for p in profile.objects} if self.role == "server" else {}
+        removed = {key for key in old if key not in new or old[key] != new[key]}
+        retired = [app.objectIdentifier[key] for key in removed if key in app.objectIdentifier]
+        additions = []
+        try:
+            additions = [build_point(profile, p) for key, p in new.items() if key not in old or old[key] != p]
+            ids = {key for key in app.objectIdentifier if key not in removed}
+            names = {obj.objectName for key, obj in app.objectIdentifier.items()
+                     if key not in removed and obj is not app.device_object}
+            if profile.device.name in names:
+                raise ValueError("Duplicate object name: " + profile.device.name)
+            names.add(profile.device.name)
+            for obj in additions:
+                if obj.objectIdentifier in ids or obj.objectName in names:
+                    raise ValueError("Duplicate object identifier or name: " + str(obj.objectIdentifier))
+                ids.add(obj.objectIdentifier); names.add(obj.objectName)
+        except (ValueError, TypeError, RuntimeError) as exc:
+            raise WorkbenchError("invalid_object", str(exc), 422) from exc
+        identifiers, names = dict(app.objectIdentifier), dict(app.objectName)
+        device = app.device_object
+        metadata = (device.objectIdentifier, device.objectName, device.description,
+                    device.databaseRevision)
+        try:
+            for obj in retired:
+                app.objectIdentifier.pop(obj.objectIdentifier, None)
+                app.objectName.pop(obj.objectName, None)
+            device.objectIdentifier = ObjectIdentifier((8, profile.device.instance))
+            device.objectName = profile.device.name
+            device.description = profile.device.description
+            for obj in additions:
+                app.add_object(obj)
+            device.databaseRevision = (int(device.databaseRevision) + 1) % 4294967296
+            updated = self.store.save_profile(profile, revision)
+        except BaseException:
+            # No await has occurred: newly constructed objects have not started
+            # their deferred _post_init tasks and existing object timers are intact.
+            device._app = None
+            device.objectIdentifier, device.objectName, device.description, device.databaseRevision = metadata
+            device._app = app
+            app.objectIdentifier.clear(); app.objectIdentifier.update(identifiers)
+            app.objectName.clear(); app.objectName.update(names)
+            for obj in additions:
+                obj._app = None
+            raise
+        for obj in retired:
+            cleanup = getattr(obj, "_pre_delete", None)
+            if cleanup:
+                cleanup()
+            obj._app = None
+            app._created_objects.discard(obj.objectIdentifier)
+        self.profile = profile
+        app.workbench_profile = profile
+        return updated
+
+    def arm(self, seconds: int | None = None) -> dict:
+        """Deprecated compatibility operation; there is no write lease to acquire."""
         return self.status()
 
     def disarm(self) -> dict:
-        self.armed_until = 0
-        self.store.event("writes.disarmed", {})
+        """Deprecated compatibility operation; writes follow BACnet object rules."""
         return self.status()
 
     def require_write(self) -> None:
-        if not self.write_armed:
-            raise WorkbenchError("writes_locked", "Explicitly enable writes before this operation", 403)
+        # Compatibility for operations modules: only actual runtime readiness applies.
+        self._live()
 
-    async def _execute(self, name: str, details: dict, operation, mutation: bool = False):
+    async def _execute(self, name: str, details: dict, operation, mutation: bool = False, timeout: float | None = None):
         self._live()
         if mutation:
             self.require_write()
@@ -404,12 +493,12 @@ class Runtime:
         generation=self._generation
         self._active_operations.add(task)
         try:
-            async with asyncio.timeout(self.profile.network.timeout_seconds):
+            async with asyncio.timeout(timeout if timeout is not None else self.profile.network.timeout_seconds):
                 async with self._requests:
                     if generation != self._generation or self._reconfiguring:
                         raise WorkbenchError("network_changed","Network changed before request transmission",409,"not_sent")
                     if mutation:
-                        self.require_write()  # May expire while waiting for a slot.
+                        self.require_write()
                     result = await operation()
                     if isinstance(result, PROTOCOL_ERRORS):
                         raise result
@@ -452,7 +541,7 @@ class Runtime:
         async def perform():
             replies = await app.who_is(request.low, request.high, address=target, timeout=request.timeout)
             result = []
-            for reply in replies[:256]:
+            for reply in replies:
                 await app.device_info_cache.set_device_info(reply)
                 row = {
                     "address": self.display_peer(reply.pduSource), "instance": int(reply.iAmDeviceIdentifier[1]),
@@ -463,11 +552,9 @@ class Runtime:
                 key = row["address"] + "/" + str(row["instance"])
                 self.devices[key] = row
                 self.devices.move_to_end(key)
-                while len(self.devices) > 256:
-                    self.devices.popitem(last=False)
                 result.append(row)
             return result
-        return await self._execute("discovery", {"address": str(target)}, perform)
+        return await self._execute("discovery", {"address": str(target)}, perform, timeout=request.timeout + 1.0)
 
     async def read(self, request: Read):
         app, target = self._live(), await self.resolve_target(request.address)

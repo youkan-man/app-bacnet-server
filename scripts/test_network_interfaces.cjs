@@ -31,12 +31,12 @@ async function checkNetworkInterfaces(source,draftSource){
       allow_broadcast:false,bbmd_address:null,foreign_ttl:60,bbmd_peers:[],allowed_networks:[],secure_connect:null,mstp:null,ipv6_interface:null};
     const requests=[],notices=[],control={response:null,pending:null,fail:false};
     let form;
-    form=new Function("$","document","node","isServer","location","structuredClone","crypto","window","state","sessionStorage","api","showView","notice",source+"\n"+draftSource+
+    form=new Function("$","document","node","isServer","location","structuredClone","crypto","window","state","sessionStorage","api","showView","notice","setWorkspaceTitle",source+"\n"+draftSource+
       "\nreturn {networkUI,fillNetwork,readNetworkForm,networkKind,applyNetworkInterface,chooseNetworkInterface,networkPort,applyFields,openConnectionEditor,draftState,saveDrafts,saveDraft,restoreDrafts,forgetDraft,syncNetworkInputs,updateNetworkAddress,refreshNetworkInterfaces,readDestinationForm,copyConnectionName};")(
       $,document,(tag,attrs,text)=>({...attrs,textContent:text}),()=>server,{origin:"http://localhost"},x=>JSON.parse(JSON.stringify(x)),{randomUUID:()=>"test-uuid"},
       window,state,{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
       async(path,method="GET")=>{requests.push({path,method});if(control.pending)await control.pending;if(control.fail)throw Error("inventory failed");return control.response||{network,revision:7,interfaces};},
-      view=>{form.saveDrafts();state.view=view;},(message,error)=>notices.push({message,error}));
+      view=>{form.saveDrafts();state.view=view;},(message,error)=>notices.push({message,error}),title=>{$("pageTitle").textContent=title;});
     const fill=(extra={},rows=interfaces)=>form.fillNetwork({network:{...network,...extra},revision:7,interfaces:rows});
     fill();
     $("view-connection-edit").fields=["networkTransport","networkInterface","networkAddress","networkHost","networkPrefix","networkUDPPort","networkMode","destinationName","destinationAddress","destinationInstance"].map($);
