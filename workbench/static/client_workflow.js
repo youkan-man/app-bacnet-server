@@ -17,7 +17,8 @@ function renderClientWorkflow(){
     const ready=state.status.phase==="running"&&state.status.transport_ready;
     $("clientTaskIdentity").textContent=clientTargetText()+(target&&!ready?" · 通信停止中":"");
     $("clientTaskRecover").hidden=Boolean(target&&ready);
-    $("clientTaskRecover").textContent=target?"通信設定":"機器を選ぶ";
+    $("clientTaskRecover").textContent=target?"通信開始":"機器を選ぶ";
+    $("clientTaskRecover").disabled=contextState.switching||Boolean($("clientTaskRecover").dataset.busy);
     const origin=clientWorkflow.origin;
     $("clientTaskReturn").hidden=!(origin&&origin.target===contextState.targetId&&origin.task===view);
   }else if(!server&&local){
@@ -41,9 +42,14 @@ function renderClientWorkflow(){
   $("historyExport").disabled=!operations.history;$("fileExport").disabled=!operations.file;
 }
 $("clientTaskRecover").addEventListener("click",()=>{
-  clientWorkflow.pendingTask=state.view;
-  if(contextState.target)openConnectionEditor(null,true,false,true).catch(e=>notice(e.message,true));
-  else {renderDevices();showView("devices");}
+  if(contextState.target){
+    perform($("clientTaskRecover"),"開始中…",async()=>{
+      state.status=await api("/api/runtime/start","POST",{});
+      clientWorkflow.pendingTask=null;controls();
+      if(!state.status.transport_ready)notice("通信を開始できませんでした。通信診断で状態を確認してください。",true);
+    });return;
+  }
+  clientWorkflow.pendingTask=state.view;renderDevices();showView("devices");
 });
 async function continueAfterDeviceSelection(){
   const view=clientWorkflow.pendingTask||"objects";clientWorkflow.pendingTask=null;

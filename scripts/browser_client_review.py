@@ -76,6 +76,14 @@ def main():
                 expect(page.locator('#clientTaskIdentity')).to_contain_text('127.0.0.2')
                 assert count('/api/files/read')==before
                 check('missing-target recovery resumes original task without remote read')
+                selected=page.locator('#activeTarget').input_value()
+                discovered=count('/api/discover')
+                page.locator('#runtimeToggle').click();expect(page.locator('#clientTaskRecover')).to_have_text('通信開始')
+                page.locator('#clientTaskRecover').click();expect(page.locator('#clientTaskRecover')).not_to_be_visible()
+                expect(page.locator('#view-files')).to_be_visible()
+                expect(page.locator('#activeTarget')).to_have_value(selected)
+                assert count('/api/discover')==discovered and count('/api/files/read')==before
+                check('stopped communication resumes in place without rediscovery or reads')
                 go(page,'objects');page.locator('#browseButton').click()
                 expect(page.locator('#objectRows')).to_contain_text('Temperature setpoint')
                 reads=count('/api/read');page.locator('#objectNext').click()

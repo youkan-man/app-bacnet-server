@@ -64,8 +64,8 @@
       "label": "機器を選ぶ",
       "intent": "未選択/通信停止から作業を再開する",
       "rationale": "送信不可の理由と復帰入口を作業場所で示す",
-      "effect": "navigation",
-      "outcome": "機器選択後は元のタスクへ戻る。選んだだけで書込み/監視開始はしない"
+      "effect": "navigation / local-runtime-start",
+      "outcome": "未選択時は機器選択後に元タスクへ戻る。選択済みなら機器を保ち通信だけ再開。再探索/読書き/監視開始はしない"
     },
     {
       "id": "clientTaskReturn",

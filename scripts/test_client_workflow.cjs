@@ -52,7 +52,7 @@ function fixture(){
  {
   const {$,run,context}=fixture();context.contextState.target=null;run('renderClientWorkflow()');
   eq($('fileRead').disabled,true);eq($('clientTaskRecover').hidden,false);eq($('clientTaskRecover').textContent,'機器を選ぶ');
-  context.contextState.target={name:'Machine',address:'192.0.2.1',instance:4};context.state.status.phase='stopped';run('renderClientWorkflow()');eq($('clientTaskRecover').textContent,'通信設定');
+  context.contextState.target={name:'Machine',address:'192.0.2.1',instance:4};context.state.status.phase='stopped';run('renderClientWorkflow()');eq($('clientTaskRecover').textContent,'通信開始');
   context.state.view='profile';run('renderClientWorkflow()');eq($('clientTaskIdentity').textContent,'このクライアント自身の設定・データ');
   context.dialogState.view='object-detail';run('renderClientWorkflow()');assert($('dialogTarget').textContent.includes('Device 4'));n++;
   context.state.catalog={objects:[{name:'analog-input',properties:[{name:'object-name'},{name:'present-value'}]}]};
