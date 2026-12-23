@@ -12,32 +12,33 @@
 <script defer="" src="/static/value_formats.js"></script>
 <script defer="" src="/static/snapshot_transport.js"></script>
 <script defer="" src="/static/operations.js"></script>
-<script defer="" src="/static/context.js"></script><script defer="" src="/static/hosting.js"></script><script defer="" src="/static/drafts.js"></script><script defer="" src="/static/workspace.js"></script><script defer="" src="/static/interactions.js"></script></head>
+<script defer="" src="/static/context.js"></script><script defer="" src="/static/hosting.js"></script><script defer="" src="/static/drafts.js"></script><script defer="" src="/static/workspace.js"></script><script defer="" src="/static/interactions.js"></script><script defer="" src="/static/client_workflow.js"></script></head>
 <body>
-<a class="skip" href="#main">操作画面へ</a>
+<a class="skip" href="#main" id="skipToMain">操作画面へ</a>
 <div class="shell" data-loading="true" id="workspace">
 <aside aria-label="メインナビゲーション" class="sidebar">
 <div class="brand">
 <svg aria-hidden="true" viewbox="0 0 32 32"><path d="M5 7h22v18H5zM5 13h22M12 13v12M20 13v12"></path></svg>
 <span>BACnet</span>
 <span class="role" id="role">SERVER</span><button aria-expanded="false" aria-label="メニュー" id="menuToggle" type="button">メニュー</button></div><div class="context-switcher" id="contextbar">
-<label id="targetContextLabel">使用する接続<select aria-label="共通のBACnet接続先" id="activeTarget"><option value="">未選択</option></select></label>
-<label hidden="" id="hostContextLabel">操作するデバイス<select aria-label="管理するホストデバイス" id="activeHost"></select></label>
+<label id="targetContextLabel">対象機器<select aria-label="共通のBACnet接続先" id="activeTarget"><option value="">未選択</option></select></label>
+<label data-app="server" hidden="" id="hostContextLabel">操作するデバイス<select aria-label="管理するホストデバイス" id="activeHost"></select></label>
 <div class="context-meta"><code id="contextEndpoint"></code><div class="session-status"><span class="badge" id="phase">接続確認中</span><span class="badge" id="wireMode"></span></div></div><div class="session-controls"><button class="primary" id="runtimeToggle">通信を開始</button></div></div>
 
-<nav id="navigation"><section aria-label="接続" class="nav-group"><h2>接続</h2><a data-app="server" data-view="hosting" href="#hosting"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>公開デバイス</a><a data-view="connections" href="#connections"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>BACnet接続</a><a data-app="client" data-view="devices" href="#devices"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>機器を探す</a></section><section aria-label="データ操作" class="nav-group"><h2>データ操作</h2><a data-view="objects" href="#objects"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>オブジェクト</a><a data-app="client" data-view="subscriptions" href="#subscriptions"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>COV監視</a><a data-view="alarms" href="#alarms"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>アラーム</a></section><section aria-label="機器機能" class="nav-group"><h2>機器機能</h2><a data-view="planner" href="#planner"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>スケジュール・日付</a><a data-view="history" href="#history"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>トレンドログ</a><a data-view="files" href="#files"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>ファイル</a></section><section aria-label="保守" class="nav-group"><h2>保守</h2><a data-view="certificates" href="#certificates"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>証明書</a><a data-view="backup" href="#backup"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>バックアップ</a><a data-view="events" href="#events"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>操作履歴</a><a data-view="diagnostics" href="#diagnostics"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>通信診断</a></section><section aria-label="開発" class="nav-group"><h2>開発</h2><a data-app="client" data-view="services" href="#services"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>サービス実行</a><a data-view="profile" href="#profile"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>設定JSON</a><a data-view="vendor" href="#vendor"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>独自型の定義</a><a data-view="catalog" href="#catalog"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>型・サービス一覧</a></section></nav>
+<nav id="navigation"><section aria-label="接続" class="nav-group"><h2>接続</h2><a data-app="server" data-view="hosting" href="#hosting"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>公開デバイス</a><a data-view="connections" href="#connections"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg><span id="connectionsNavLabel">保存した機器</span></a><a data-app="client" data-view="devices" href="#devices"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"></path></svg>機器を探す</a></section><section aria-label="データ操作" class="nav-group"><h2>データ操作</h2><a data-view="objects" href="#objects"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>オブジェクト</a><a data-app="client" data-view="subscriptions" href="#subscriptions"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>COV監視</a><a data-view="alarms" href="#alarms"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M4 16l5-5 4 3 7-10"></path></svg>アラーム</a></section><section aria-label="機器機能" class="nav-group"><h2>機器機能</h2><a data-view="planner" href="#planner"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>スケジュール・日付</a><a data-view="history" href="#history"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>トレンドログ</a><a data-view="files" href="#files"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path></svg>ファイル</a></section><section aria-label="保守" class="nav-group"><h2>保守</h2><a data-view="certificates" href="#certificates"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>証明書</a><a data-view="backup" href="#backup"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>バックアップ</a><a data-view="events" href="#events"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>操作履歴</a><a data-view="diagnostics" href="#diagnostics"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 3l8 4v5c0 5-8 9-8 9s-8-4-8-9V7z"></path></svg>通信診断</a></section><section aria-label="開発" class="nav-group"><h2>開発</h2><a data-app="client" data-view="services" href="#services"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>サービス実行</a><a data-view="profile" href="#profile"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>設定JSON</a><a data-view="vendor" href="#vendor"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>独自型の定義</a><a data-view="catalog" href="#catalog"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7"></path></svg>型・サービス一覧</a></section></nav>
 
 </aside>
 <main id="main" tabindex="-1">
-<header class="page-heading"><div class="breadcrumb"><a hidden="" href="#hosting" id="pageBack">一覧へ戻る</a></div><div class="heading-line"><h1 id="pageTitle" tabindex="-1"></h1><div aria-live="polite" class="notice" data-visible="false" hidden="" id="notice" role="status">
+<header class="page-heading"><div class="heading-line"><h1 id="pageTitle" tabindex="-1"></h1><div aria-live="polite" class="notice" data-visible="false" hidden="" id="notice" role="status">
 <span id="noticeText"></span><button aria-label="通知を閉じる" id="noticeClose">×</button>
 </div></div></header>
+<div class="task-context" id="clientTaskContext" hidden><span id="clientTaskIdentity" role="status"></span><button id="clientTaskRecover" type="button" hidden>機器を選ぶ</button><button id="clientTaskReturn" type="button" hidden>オブジェクト一覧に戻る</button></div>
 
 <section class="view" hidden="" id="view-hosting">
 <div class="summaryline"><span><strong id="hostTotal">0</strong> デバイス</span><span><strong id="hostRunning">0</strong> 公開中</span><span><strong id="hostPoints">0</strong> オブジェクト</span><span class="error-text" id="hostProblems"></span><button class="quiet" id="hostReload">更新</button><button class="primary" id="hostNew">デバイスを追加</button></div>
 <div class="tablebar"><input aria-label="ホストデバイスを絞込" id="hostFilter" placeholder="デバイス名・IDで絞込" type="search"/><span class="count" id="hostCount"></span></div>
 <div class="tablewrap surface"><table class="records" data-name-column="1" data-wide-columns="4" role="table"><thead><tr><th>デバイス</th><th>Device ID</th><th>公開状態</th><th>BACnet公開先</th><th>オブジェクト</th><th>起動時</th><th>操作</th></tr></thead><tbody id="hostRows"></tbody></table></div>
-</section><section class="view" hidden="" id="view-connections"><div class="section-toolbar"><input aria-label="接続を検索" id="connectionFilter" placeholder="接続名・宛先で検索" type="search"/><span class="count" id="connectionCount"></span><button class="quiet" id="destinationReload">更新</button><button class="primary" id="destinationNew">IPを指定して登録</button></div>
+</section><section class="view" hidden="" id="view-connections"><div class="section-toolbar"><input aria-label="接続を検索" id="connectionFilter" placeholder="接続名・宛先で検索" type="search"/><span class="count" id="connectionCount"></span><button class="quiet" id="destinationReload">更新</button><button class="primary" id="destinationNew">機器を手動登録</button></div>
 <div class="tablewrap"><table class="records" data-name-column="1" data-wide-columns="3,4" role="table"><thead><tr><th>接続名</th><th>方式</th><th>接続元</th><th>宛先</th><th>Device ID</th><th>操作</th></tr></thead><tbody id="destinationRows"></tbody></table><p class="empty" id="destinationsEmpty">接続がありません</p></div></section>
 <section class="view" id="view-devices">
 <div class="section-toolbar discovery-link"><span id="discoveryLinkState" role="status">通信未設定</span><button id="discoverySetup" type="button">通信設定</button></div>
@@ -55,7 +56,7 @@
 <section class="view" hidden="" id="view-objects">
 <span class="count" id="objectConfigState"></span><form class="section-toolbar" id="browseForm"><input aria-label="オブジェクトを絞り込む" id="objectFilter" placeholder="オブジェクト名・識別子で絞込" type="search"/>
 <button data-needs-runtime="" id="browseButton">更新</button>
-<span class="count" id="objectCount">0件</span><button aria-label="前のオブジェクトページ" id="objectPrev">前へ</button><button aria-label="次のオブジェクトページ" id="objectNext">次へ</button><button class="primary" data-app="server" id="pointNew" type="button">オブジェクトを追加</button></form>
+<span class="count" id="objectCount">0件</span><button aria-label="前のオブジェクトページ" id="objectPrev" type="button">前へ</button><button aria-label="次のオブジェクトページ" id="objectNext" type="button">次へ</button><button class="primary" data-app="server" id="pointNew" type="button">オブジェクトを追加</button></form>
 
 <div class="object-layout" id="objectLayout">
 <div class="tablewrap surface">
@@ -67,7 +68,7 @@
 <section class="view" hidden="" id="view-subscriptions">
 <form class="toolbar surface" id="subscriptionForm">
 <label class="grow">オブジェクト<input id="covObject" required="" spellcheck="false" value="analog-output,1"/></label>
-<label>有効期間（秒）<input id="covLifetime" max="3600" min="30" type="number" value="120"/></label>
+<label>COV登録期間（秒、0は無期限）<input id="covLifetime" max="4294967295" min="0" type="number" value="120"/></label>
 <label class="check"><input checked="" id="covConfirmed" type="checkbox"/>確認付き通知</label>
 <button class="primary" data-needs-runtime="" id="subscribeButton">監視開始</button>
 </form>
@@ -111,7 +112,7 @@
 <button id="profileValidate">入力を検証</button>
 <button class="primary" id="profileSave">保存</button>
 </div>
-<label class="editor-label">デバイス・通信・オブジェクト・Vendor定義
+<label class="editor-label"><span id="profileScopeLabel">このアプリのデバイス・通信・オブジェクト・Vendor定義</span>
         <textarea aria-label="BACnetプロファイルJSON" class="profile-editor" id="profileEditor" rows="23" spellcheck="false"></textarea>
 </label>
 </section>
@@ -136,7 +137,7 @@
 <form class="toolbar surface" id="alarmForm">
 <label>確認者名<input id="alarmSource" maxlength="128" required="" value="Operator"/></label>
 <button class="primary" data-needs-runtime="" id="alarmRead">状態を取得</button>
-<button disabled="" id="alarmNext" type="button">次の16件</button>
+<button disabled="" id="alarmNext" type="button">続きのイベント</button>
 </form>
 <div class="tablebar"><h2>イベント状態・未確認遷移</h2><span class="count" id="alarmCount">未取得</span></div>
 <div class="tablewrap surface"><table><thead><tr><th>オブジェクト</th><th>現在状態</th><th>遷移</th><th>イベント時刻</th><th>確認</th></tr></thead><tbody id="alarmRows"></tbody></table><p class="empty" id="alarmEmpty">機器のイベント状態を取得してください。</p></div>
@@ -146,7 +147,7 @@
 <label>対象<select id="plannerKind"><option value="schedule">Schedule</option><option value="calendar">Calendar</option></select></label>
 <label>Instance<input id="plannerInstance" max="4194302" min="0" type="number" value="1"/></label>
 <button data-needs-runtime="" id="plannerRead">機器から取得</button>
-<button id="plannerLoad">構成から読込</button>
+<button data-app="server" id="plannerLoad">構成から読込</button>
 </div>
 <form class="planner-form surface" id="plannerForm">
 <label>オブジェクト名<input id="plannerName" maxlength="128" required="" value="Weekly schedule"/></label>
@@ -167,7 +168,7 @@
 <label>日付（1行1日、YYYY-MM-DD）<textarea id="calendarDates" rows="10" spellcheck="false"></textarea></label>
 <label>期間（1行1期間、開始日 / 終了日）<textarea id="calendarRanges" rows="10" spellcheck="false"></textarea></label>
 </div>
-<div class="actions"><button id="plannerSave" type="button">構成に保存</button><button class="danger" data-needs-write="" id="plannerWrite">機器へ書込み</button></div>
+<div class="actions"><button data-app="server" id="plannerSave" type="button">構成に保存</button><button class="danger" data-needs-write="" id="plannerWrite">機器へ書込み</button></div>
 </form>
 <div class="raw-result"><pre class="result" id="plannerResult">未取得</pre></div>
 </section>
@@ -180,7 +181,7 @@
 <label>件数（負数は逆順）<input id="historyCount" max="500" min="-500" required="" type="number" value="100"/></label>
 <button class="primary" data-needs-runtime="" id="historyRead">取得</button>
 <button disabled="" id="historyNext" type="button">続き</button>
-<button id="historyExport" type="button">JSON出力</button>
+<button disabled="" id="historyExport" type="button">JSON出力</button>
 </form>
 <div class="tablebar"><h2>TrendLog / ReadRange</h2><span class="count" id="historySummary">未取得</span></div>
 <div class="tablewrap surface"><table><thead><tr><th>番号</th><th>記録日時</th><th>値・状態</th><th>StatusFlags</th></tr></thead><tbody id="historyRows"></tbody></table><p class="empty" id="historyEmpty">ログを取得してください。</p></div>
@@ -193,9 +194,9 @@
 <label>要求バイト／件数<input id="fileCount" max="4096" min="1" type="number" value="512"/></label>
 <button class="primary" data-needs-runtime="" id="fileRead">読取り</button><button disabled="" id="fileNext" type="button">続き</button>
 </form>
-<div class="tablebar"><h2>読取結果</h2><span class="count" id="fileSummary">未取得</span><button id="fileExport">結果JSON出力</button></div>
+<div class="tablebar"><h2>読取結果</h2><span class="count" id="fileSummary">未取得</span><button disabled="" id="fileExport" type="button">結果JSON出力</button></div>
 <pre class="file-content surface" id="fileResult">未取得</pre>
-<form class="planner-form surface" id="fileWriteForm">
+<form class="planner-form surface" id="fileWriteForm"><h2>ストリーム書込み</h2>
 <div class="toolbar"><label>書込方式<select id="fileEncoding"><option value="text">UTF-8テキスト</option><option value="hex">16進バイト列</option></select></label><label>書込開始位置（-1で末尾）<input id="fileWriteStart" max="1048576" min="-1" type="number" value="0"/></label></div>
 <label>書込データ（最大4096バイト）<textarea id="fileWriteData" rows="5" spellcheck="false"></textarea></label>
 <button class="danger" data-needs-write="" id="fileWrite">ファイルに書き込む</button>
@@ -215,16 +216,16 @@
 <div class="toolbar">
 <label class="grow">配列インデックス<input id="arrayIndex" max="4294967295" min="0" placeholder="全要素" type="number"/></label>
 <button data-needs-runtime="" id="readButton">取得</button>
-<button data-app="client" data-needs-runtime="" id="rpmButton" type="button">複数読取</button>
+<button data-app="client" data-needs-runtime="" id="rpmButton" type="button">主要プロパティを読む</button>
 </div>
 </form><pre aria-live="polite" class="result" id="readResult">未取得</pre></div><div class="write-pane"><form data-app="server" hidden="" id="localValueForm"><h2>現在値</h2><label>現在値（JSON）<input id="localValue" required="" value="0"/></label><div class="toolbar"><label>優先順位<input id="localPriority" max="16" min="1" type="number" value="16"/></label><button class="primary" data-needs-runtime="" id="localValueSave">現在値を反映</button></div></form><form data-app="client" id="writeForm"><h2>値の書込み</h2>
-<label>書込値（JSON）<textarea id="writeValue" rows="3" spellcheck="false">23.0</textarea></label>
+<label>書込値（JSON）<textarea id="writeValue" rows="3" spellcheck="false" placeholder="書き込むJSON値を入力"></textarea></label>
 <div class="toolbar">
 <label class="grow">優先順位<select id="priority"></select></label>
 <label class="check"><input id="relinquish" type="checkbox"/>優先値を解除</label>
 </div>
 <button class="danger full" data-needs-write="" id="writeButton">書き込む</button>
-</form><button class="full" data-app="client" data-needs-runtime="" id="watchSelected">COV監視に追加</button></div></div></div></section><section class="view" hidden="" id="view-backup"><div class="toolbar surface"><button id="snapshotExport">設定・ファイル・トレンドをバックアップ</button><label class="file-button">復元ファイルを選択<input accept=".json,application/json" id="snapshotFile" type="file"/></label><button class="danger" id="snapshotRestore">バックアップを復元</button></div><pre class="result" id="integrityResult">未検証</pre></section><section class="view" hidden="" id="view-certificates">
+</form><button class="full" data-app="client" id="watchSelected" type="button">COV監視を設定</button></div></div></div></section><section class="view" hidden="" id="view-backup"><div class="toolbar surface"><button id="snapshotExport">設定・ファイル・トレンドをバックアップ</button><label class="file-button">復元ファイルを選択<input accept=".json,application/json" id="snapshotFile" type="file"/></label><button class="danger" id="snapshotRestore">バックアップを復元</button></div><pre class="result" id="integrityResult">未検証</pre></section><section class="view" hidden="" id="view-certificates">
 <div class="tablebar"><button id="certificateRefresh">状態を取得</button><button id="certificateCsr">CSRを作成</button></div>
 <dl class="key-values" id="certificateMetadata"></dl>
 <label>証明書署名要求（CSR）<textarea id="certificateRequest" readonly="" rows="7" spellcheck="false"></textarea></label>
@@ -249,7 +250,7 @@
 <label>独自Property ID<input id="vendorPropertyId" max="4194303" min="512" required="" type="number" value="512"/></label>
 <label class="grow">プロパティ名<input id="vendorPropertyName" pattern="[a-z][A-Za-z0-9_]*" required="" value="qualityIndex"/></label>
 <label>データ型<select id="vendorDatatype"><option>real</option><option>double</option><option>integer</option><option>unsigned</option><option>boolean</option><option>string</option><option>octets</option><option>date</option><option>time</option><option>object-identifier</option></select></label>
-<button>編集内容に追加</button>
+<button id="vendorAdd">編集内容に追加</button>
 </div>
 </form><output class="field-status" id="vendorResult"></output></section><section class="view" hidden="" id="view-connection-edit"><form class="form-surface" id="networkForm">
 <div class="field-grid" id="remoteConnectionFields">
@@ -287,7 +288,7 @@
 </div>
 <dialog id="workspaceDialog" aria-labelledby="dialogTitle">
 <header class="dialog-heading"><h2 id="dialogTitle" tabindex="-1"></h2><button id="dialogClose" type="button" aria-label="閉じて一覧に戻る">閉じる <kbd>Esc</kbd></button></header>
-<div id="dialogNoticeSlot"></div><div id="dialogBody"></div>
+<div class="dialog-target" id="dialogTarget" hidden></div><div id="dialogNoticeSlot"></div><div id="dialogBody"></div>
 </dialog>
 <div id="rowMenu" role="menu" aria-label="行の操作" hidden></div>
 </body>

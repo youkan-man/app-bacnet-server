@@ -314,7 +314,7 @@ class Discover(Model):
 class Subscription(Model):
     address: str = Field(min_length=1, max_length=256)
     object_id: str = Field(min_length=3, max_length=96)
-    lifetime: int = Field(default=120, ge=30, le=3600)
+    lifetime: int = Field(default=120, ge=0, le=4_294_967_295)
     confirmed: bool = True
 
 

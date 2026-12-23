@@ -125,3 +125,20 @@ async def test_rpm_partial_errors_remain_explicit(peers):
     assert rows[0]["error"] is False
     assert rows[1]["error"] is True
     assert rows[1]["value"]["error-code"] == "unknown-property"
+
+
+async def test_cov_indefinite_lifetime_and_explicit_cancellation(peers):
+    _,client,address=peers
+    subscription=await client.subscribe(Subscription(address=address,object_id="analog-output,1",lifetime=0))
+    assert subscription["status"]=="active" and subscription["lifetime"]==0
+    result=await client.unsubscribe(subscription["id"])
+    assert result["status"]=="cancelled"
+
+
+def test_cov_duration_uses_unsigned_range_not_application_window():
+    from pydantic import ValidationError
+    for lifetime in (0,1,29,3601,4294967295):
+        assert Subscription(address="127.0.0.1",object_id="analog-output,1",lifetime=lifetime).lifetime==lifetime
+    for lifetime in (-1,4294967296):
+        with pytest.raises(ValidationError):
+            Subscription(address="127.0.0.1",object_id="analog-output,1",lifetime=lifetime)

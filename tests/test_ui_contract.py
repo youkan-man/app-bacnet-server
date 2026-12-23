@@ -82,3 +82,11 @@ def test_nic_selection_fills_address_and_preserves_port():
                           capture_output=True,text=True,timeout=15)
     assert result.returncode==0,result.stdout+result.stderr
     assert 'NIC autofill checks passed' in result.stdout
+
+
+def test_client_workflow_regressions():
+    import subprocess
+    result=subprocess.run(['node','scripts/test_client_workflow.cjs'],cwd=ROOT.parent.parent,
+                          capture_output=True,text=True,timeout=15)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert 'Client workflow checks passed' in result.stdout

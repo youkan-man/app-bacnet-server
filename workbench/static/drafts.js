@@ -1,6 +1,6 @@
 "use strict";
 // Only edited forms are saved. Raw text remains raw; credentials are excluded.
-const draftPages=["profile","planner","files","services","connection-edit"];
+const draftPages=["profile","planner","files","services","subscriptions","history","connection-edit"];
 const draftState={dirty:new Set(),defaults:new Map()};
 function draftKey(page){if(page==="connection-edit")return "bacnet.connection.draft:"+state.kind+":"+(isServer()?state.hostId:networkUI.editing?.id||(networkUI.localOnly?"local":networkUI.copySource?"copy:"+networkUI.copySource:"new"));return "bacnet.draft.v3:"+state.kind+":"+(isServer()?state.hostId:contextState.targetId||"none")+":"+page;}
 function fieldsIn(page){return [...$("view-"+page).querySelectorAll("input[id],textarea[id],select[id]")].filter(e=>!e.readOnly&&e.type!=="file");}
@@ -12,6 +12,7 @@ function applyFields(page,fields){
     if(field.type==="checkbox")field.checked=!!fields[field.id];else field.value=fields[field.id];
   }
   if(page==="services")renderServiceFields();
+  if(page==="history")$("historyMode").dispatchEvent(new Event("change"));
   if(page==="planner"){$("scheduleEditor").hidden=plannerKind()!=="schedule";$("calendarEditor").hidden=plannerKind()!=="calendar";}
   if(page==="connection-edit"){
     networkKind();
@@ -29,7 +30,7 @@ function saveDrafts(){if(state.initialized)for(const page of draftState.dirty)sa
 function forgetDraft(page){draftState.dirty.delete(page);try{sessionStorage.removeItem(draftKey(page));}catch(_){}}
 function resetDraftFields(){
   draftState.dirty.clear();state.draftRevision=null;
-  for(const page of ["planner","files","services"]){const original=draftState.defaults.get(page);if(original)applyFields(page,original);}
+  for(const page of ["planner","files","services","subscriptions","history"]){const original=draftState.defaults.get(page);if(original)applyFields(page,original);}
   $("exceptionRows").replaceChildren();
 }
 function restoreDrafts(){

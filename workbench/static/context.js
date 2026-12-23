@@ -14,7 +14,7 @@ function targetAddress(){
   if(isServer())return localAddress();
   const selected=contextState.target;
   if(!selected)throw new Error("「機器を探す」で探索し、一覧から機器を選択してください。");
-  if(state.status.network.transport!==selected.transport)throw new Error("選択した接続先と通信方式が異なります。「BACnet接続」で変更してください。");
+  if(state.status.network.transport!==selected.transport)throw new Error("選択した接続先と通信方式が異なります。「通信設定」で変更してください。");
   return selected.address;
 }
 function targetInstance(){
@@ -38,7 +38,8 @@ function invalidateTargetData(){
     operations.alarms=[];operations.alarmCursor=null;operations.history=null;operations.file=null;operations.plannerUnsupported=true;
     for(const id of ["alarmRows","historyRows"])$(id).replaceChildren();
     for(const id of ["fileResult","plannerResult"])$(id).textContent="未取得";
-    for(const id of ["alarmNext","historyNext","fileNext"])$(id).disabled=true;
+    for(const id of ["alarmNext","historyNext","fileNext","historyExport","fileExport"])$(id).disabled=true;
+    if(typeof resetResultProvenance==="function")resetResultProvenance();
   }
 }
 function syncTargets(items){
@@ -58,6 +59,7 @@ function selectTarget(d){
   saveDrafts();contextState.target=d;contextState.targetId=d?.id||"";
   remember("bacnet.target.id",contextState.targetId);$("activeTarget").value=contextState.targetId;
   invalidateTargetData();resetDraftFields();renderContext();restoreDrafts();
+  if(typeof renderClientWorkflow==="function")renderClientWorkflow();
 }
 $("activeTarget").addEventListener("change",()=>{
   activateTarget(networkUI.destinations.find(d=>d.id===$("activeTarget").value)||null)
@@ -88,6 +90,7 @@ async function initializeContext(){
   }
   for(const element of document.querySelectorAll("[data-app]"))if(element!==document.body)element.hidden=element.dataset.app!==state.kind;
   for(const id of ["plannerLoad","plannerSave"])$(id).hidden=!isServer();
+  $("connectionsNavLabel").textContent=isServer()?"通信設定":"保存した機器";
 }
 function renderHostSelector(){
   $("activeHost").replaceChildren(...contextState.hosts.map(h=>node("option",{value:h.id},h.profile.device.name+" · "+h.profile.device.instance)));

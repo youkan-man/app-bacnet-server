@@ -1,0 +1,1613 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-23",
+  "baseline": {
+    "core": "2d85df100ed446ae76dc3400b9ec8b4b18e26987",
+    "client": "79a320179b2e28489d908f48c3b14f35ba526eb2"
+  },
+  "review_method": "実装者による二段階自己レビュー＋独立した回帰試験。第三者の人間による承認とは呼ばない。",
+  "static_controls": [
+    {
+      "id": "skipToMain",
+      "scope": "common",
+      "kind": "action",
+      "label": "操作画面へ",
+      "intent": "ナビゲーションを飛ばして作業本文へ移る",
+      "rationale": "ページ最初のキーボード導線として必要",
+      "effect": "focus",
+      "outcome": "本文にフォーカスを移す。通信・保存なし"
+    },
+    {
+      "id": "menuToggle",
+      "scope": "common",
+      "kind": "action",
+      "label": "メニュー",
+      "intent": "狭い画面で移動先を選ぶ",
+      "rationale": "サイドペインを常時押し込まず表示領域を確保する",
+      "effect": "view",
+      "outcome": "展開状態をaria-expandedに反映する。選択後は本文へ戻る"
+    },
+    {
+      "id": "activeTarget",
+      "scope": "common",
+      "kind": "field",
+      "label": "共通のBACnet接続先",
+      "intent": "以前に使った機器へ戻る。全操作の宛先を一か所で選び、画面ごとのIP再入力を避ける。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "context-selection",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "runtimeToggle",
+      "scope": "common",
+      "kind": "action",
+      "label": "通信を開始",
+      "intent": "クライアントのBACnet通信を開始/停止する",
+      "rationale": "機器とのセッション接続と誤認しない「通信開始/停止」に改名",
+      "effect": "local-runtime",
+      "outcome": "対象はローカル通信。起動失敗は通知し、遠隔機器への成功を意味しない"
+    },
+    {
+      "id": "noticeClose",
+      "scope": "common",
+      "kind": "action",
+      "label": "通知を閉じる",
+      "intent": "確認した結果/エラー表示を片付ける",
+      "rationale": "作業を妨げる追加ダイアログにしない",
+      "effect": "view",
+      "outcome": "通知だけ閉じる。要求結果や取得値を消さない"
+    },
+    {
+      "id": "clientTaskRecover",
+      "scope": "common",
+      "kind": "action",
+      "label": "機器を選ぶ",
+      "intent": "未選択/通信停止から作業を再開する",
+      "rationale": "送信不可の理由と復帰入口を作業場所で示す",
+      "effect": "navigation",
+      "outcome": "機器選択後は元のタスクへ戻る。選んだだけで書込み/監視開始はしない"
+    },
+    {
+      "id": "clientTaskReturn",
+      "scope": "common",
+      "kind": "action",
+      "label": "オブジェクト一覧に戻る",
+      "intent": "型別作業から元のオブジェクトへ戻る",
+      "rationale": "サイドメニューと違い検索/ページ/行フォーカスを復元する意図のある戻り導線",
+      "effect": "navigation",
+      "outcome": "元の対象機器に限って元の一覧位置と行へ戻る"
+    },
+    {
+      "id": "connectionFilter",
+      "scope": "connections",
+      "kind": "field",
+      "label": "接続を検索",
+      "intent": "再利用する登録機器を名前・宛先で絞る。登録済みの一覧を探索し直す必要をなくす。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "view",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "destinationReload",
+      "scope": "connections",
+      "kind": "action",
+      "label": "更新",
+      "intent": "他の操作による登録機器の変更を再取得する",
+      "rationale": "保存一覧の再読込みでありNIC再取得とはデータが異なる",
+      "effect": "local-read",
+      "outcome": "登録一覧を更新。失敗時は理由を通知し、遠隔通信を開始しない"
+    },
+    {
+      "id": "destinationNew",
+      "scope": "connections",
+      "kind": "action",
+      "label": "機器を手動登録",
+      "intent": "既知の宛先を手動登録する",
+      "rationale": "探索不要の現場向けの副導線。初回の必須手順にはしない",
+      "effect": "navigation",
+      "outcome": "登録モーダルを開く。保存前に元の通信/登録を変更しない"
+    },
+    {
+      "id": "discoverySetup",
+      "scope": "devices",
+      "kind": "action",
+      "label": "通信設定",
+      "intent": "探索するローカル通信基盤を設定する",
+      "rationale": "探索画面からNICを選べる。遠隔アドレスを先に要求しない",
+      "effect": "navigation",
+      "outcome": "ローカル通信設定モーダルを開く。適用するまで通信設定不変"
+    },
+    {
+      "id": "discoveryScope",
+      "scope": "devices",
+      "kind": "field",
+      "label": "探索範囲 接続中のネットワーク 選択した機器のみ",
+      "intent": "未知機器を探すbroadcastと、選択機器だけを再確認するWho-Isを区別する。初期値はネットワーク全体。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "discoveryLow",
+      "scope": "devices",
+      "kind": "field",
+      "label": "Device下限",
+      "intent": "探索するDevice ID範囲の下限。ネットワークのIP走査ではなくWho-Isの範囲指定に使う。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "discoveryHigh",
+      "scope": "devices",
+      "kind": "field",
+      "label": "Device上限",
+      "intent": "探索するDevice ID範囲の上限。下限との組で応答機器を絞り、逆転値は送信前に拒否する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "discoverButton",
+      "scope": "devices",
+      "kind": "action",
+      "label": "探索",
+      "intent": "Who-Isで未知機器を発見する",
+      "rationale": "クライアントの主入口として配置。I-Amで宛先を学習する",
+      "effect": "remote-discovery",
+      "outcome": "実I-Amだけ一覧化。0件と失敗を区別。通信未設定時は設定モーダルへ"
+    },
+    {
+      "id": "objectFilter",
+      "scope": "objects",
+      "kind": "field",
+      "label": "オブジェクトを絞り込む",
+      "intent": "選択機器のobject-listから名前・識別子で目的の点を見つける。絞込みで対象機器や通信は変えない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "view",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "browseButton",
+      "scope": "objects",
+      "kind": "action",
+      "label": "更新",
+      "intent": "選択機器のobject-listと表示値を取得し直す",
+      "rationale": "一覧を更新する操作。ページ送りとは別の要求にする",
+      "effect": "remote-read",
+      "outcome": "object-listから一覧を作り値を読む。部分エラーを成功値と混ぜない"
+    },
+    {
+      "id": "objectPrev",
+      "scope": "objects",
+      "kind": "action",
+      "label": "前のオブジェクトページ",
+      "intent": "前の表示ページを見る",
+      "rationale": "取得済みobject-listの閲覧移動。フォームsubmitは不要",
+      "effect": "remote-read",
+      "outcome": "ページだけ変更し当該ページの値を読む。object-list再取得/先頭リセットなし"
+    },
+    {
+      "id": "objectNext",
+      "scope": "objects",
+      "kind": "action",
+      "label": "次のオブジェクトページ",
+      "intent": "次の表示ページを見る",
+      "rationale": "取得済みobject-listの閲覧移動。全件の再取得を発生させない",
+      "effect": "remote-read",
+      "outcome": "続く行を表示。先頭へ戻る不具合を回帰試験で防ぐ"
+    },
+    {
+      "id": "covObject",
+      "scope": "subscriptions",
+      "kind": "field",
+      "label": "オブジェクト",
+      "intent": "監視するオブジェクト。オブジェクト一覧から来たときは識別子を引き継ぎ、手入力も残す。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "covLifetime",
+      "scope": "subscriptions",
+      "kind": "field",
+      "label": "COV登録期間（秒、0は無期限）",
+      "intent": "SubscribeCOVの登録期間を指定する。0は無期限、有限値は自動更新する。アプリの書込許可期限ではない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "covConfirmed",
+      "scope": "subscriptions",
+      "kind": "field",
+      "label": "確認付き通知",
+      "intent": "COV通知への確認応答が必要かを指定する。機器・通信条件に応じて送信前に選ぶ。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "subscribeButton",
+      "scope": "subscriptions",
+      "kind": "action",
+      "label": "監視開始",
+      "intent": "入力した条件でCOV監視を開始する",
+      "rationale": "登録期間・通知確認方式を利用者が決めた後の明示送信",
+      "effect": "remote-subscribe",
+      "outcome": "受理後に監視一覧と実通知を表示。相手機器の拒否はそのまま失敗表示"
+    },
+    {
+      "id": "trendSelection",
+      "scope": "subscriptions",
+      "kind": "field",
+      "label": "表示するCOV監視",
+      "intent": "受信済みCOV履歴から表示する監視を選ぶ。グラフの切替だけで登録・取消を送らない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "view",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "serviceName",
+      "scope": "services",
+      "kind": "field",
+      "label": "サービス",
+      "intent": "定型画面で扱わないBACnetサービスを選ぶ。開発用画面に隔離し、通常の読書きをJSON操作に追い込まない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "sendService",
+      "scope": "services",
+      "kind": "action",
+      "label": "送信",
+      "intent": "専門サービス要求を送る",
+      "rationale": "定型業務から分離した開発用フォームで要求/応答を対比する",
+      "effect": "remote-service",
+      "outcome": "確認付き/なしを区別。未確認送信をACK済み扱いせず、失敗した変更要求は自動再送しない"
+    },
+    {
+      "id": "serviceParameters",
+      "scope": "services",
+      "kind": "field",
+      "label": "要求パラメーター（JSON） {\n  \"object-identifier\": \"analog-input,1\",\n  \"property-identifier\": \"present-value\"\n}",
+      "intent": "選んだサービスの要求構造をJSONで指定する。宣言されたフィールドを横で参照できる専門操作。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "profileFile",
+      "scope": "profile",
+      "kind": "action",
+      "label": "JSONを読込",
+      "intent": "外部の設定JSONを編集下書きへ読み込む",
+      "rationale": "インポートと適用を分け、ファイル選択だけで通信設定を変えない",
+      "effect": "draft",
+      "outcome": "JSONを下書きへ反映。読込失敗時は通知し、永続設定は維持"
+    },
+    {
+      "id": "profileExport",
+      "scope": "profile",
+      "kind": "action",
+      "label": "エクスポート",
+      "intent": "現在保存されているローカル設定を持ち出す",
+      "rationale": "編集途中の内容ではなく保存済み状態の退避という意図",
+      "effect": "download",
+      "outcome": "保存済み設定のJSON。未保存下書きのエクスポートとは区別"
+    },
+    {
+      "id": "profileReload",
+      "scope": "profile",
+      "kind": "action",
+      "label": "保存済み設定に戻す",
+      "intent": "編集を破棄して保存済み設定へ戻す",
+      "rationale": "「更新」ではなく破棄する対象が分かるラベルにする",
+      "effect": "local-read",
+      "outcome": "この設定下書きを破棄し再取得。他機器の下書きは触らない"
+    },
+    {
+      "id": "profileValidate",
+      "scope": "profile",
+      "kind": "action",
+      "label": "入力を検証",
+      "intent": "保存前にローカル設定の形式を確認する",
+      "rationale": "検証と適用を分け、ネットワーク変更なしでエラー箇所を見つける",
+      "effect": "local-validate",
+      "outcome": "形式上の妥当性だけ通知。到達性や相互運用成功は保証しない"
+    },
+    {
+      "id": "profileSave",
+      "scope": "profile",
+      "kind": "action",
+      "label": "保存",
+      "intent": "編集したこのクライアントの設定を適用する",
+      "rationale": "遠隔機器への書込みと異なるため対象スコープを明示する",
+      "effect": "local-save",
+      "outcome": "revision照合で保存。競合時は下書きを保持して再取得を促す"
+    },
+    {
+      "id": "profileEditor",
+      "scope": "profile",
+      "kind": "field",
+      "label": "BACnetプロファイルJSON",
+      "intent": "このクライアント自身の完全な設定を編集する。選択中の遠隔機器の設定と取り違えないよう対象を表示する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "catalogKind",
+      "scope": "catalog",
+      "kind": "field",
+      "label": "表示 サービス 標準オブジェクト 通信方式",
+      "intent": "サービス・標準オブジェクト・通信方式の辞書を切り替える。通信を発生させない実装参照。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "view",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "catalogFilter",
+      "scope": "catalog",
+      "kind": "field",
+      "label": "絞込",
+      "intent": "辞書の型名・サービス名を絞る。操作対象の機器選択とは独立して参照できる。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "view",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "eventFilter",
+      "scope": "events",
+      "kind": "field",
+      "label": "履歴を絞込",
+      "intent": "このクライアントの操作/通知記録から対象アドレスや操作を絞る。遠隔機器の内部イベントログではない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "view",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "eventsExport",
+      "scope": "events",
+      "kind": "action",
+      "label": "JSONを書出し",
+      "intent": "クライアントの操作証跡を保管する",
+      "rationale": "障害解析用に保持中イベントをJSONで取り出す",
+      "effect": "download",
+      "outcome": "表示フィルタに限らず保持しているイベントを出力。遠隔機器ログではない"
+    },
+    {
+      "id": "auditVerify",
+      "scope": "events",
+      "kind": "action",
+      "label": "監査チェーンを検証",
+      "intent": "保存済み操作記録の整合性を確認する",
+      "rationale": "通信成功の確認と混ぜず、保守の操作履歴に置く",
+      "effect": "local-read",
+      "outcome": "チェーン検証結果を表示。過去の真正性を無条件に保証しない"
+    },
+    {
+      "id": "alarmSource",
+      "scope": "alarms",
+      "kind": "field",
+      "label": "確認者名",
+      "intent": "AcknowledgeAlarmの確認者名。アプリのログイン認証ではなく、相手機器へ渡す確認記録。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "alarmRead",
+      "scope": "alarms",
+      "kind": "action",
+      "label": "状態を取得",
+      "intent": "選択機器のイベント状態を取得する",
+      "rationale": "確認する前に、時刻を持つ実イベントを取得する",
+      "effect": "remote-read",
+      "outcome": "遷移/確認済み状態/時刻を表示。応答無しは「未処理なし」と扱わない"
+    },
+    {
+      "id": "alarmNext",
+      "scope": "alarms",
+      "kind": "action",
+      "label": "続きのイベント",
+      "intent": "機器が示した続きのイベントを取得する",
+      "rationale": "GetEventInformationのcursorを使うページ送り。固定16件とは限らない",
+      "effect": "remote-read",
+      "outcome": "more-eventsがある時だけ継続。異なる機器のcursorは引き継がない"
+    },
+    {
+      "id": "plannerKind",
+      "scope": "planner",
+      "kind": "field",
+      "label": "対象 Schedule Calendar",
+      "intent": "ScheduleとCalendarの異なる定義を選ぶ。変更時は前の取得結果を新しい対象へ流用しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "plannerInstance",
+      "scope": "planner",
+      "kind": "field",
+      "label": "Instance",
+      "intent": "同一機器内のSchedule/Calendar番号。型別導線からは自動入力し、変更時は対象の再取得を求める。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "plannerRead",
+      "scope": "planner",
+      "kind": "action",
+      "label": "機器から取得",
+      "intent": "選んだSchedule/Calendarの定義を取得する",
+      "rationale": "識別子を入力し直さず対象の定義を編集フォームへ持ち込む",
+      "effect": "remote-read",
+      "outcome": "未対応複合パターンは生応答を残し、欠落した定義として上書きしない"
+    },
+    {
+      "id": "plannerName",
+      "scope": "planner",
+      "kind": "field",
+      "label": "オブジェクト名",
+      "intent": "書き込む定義のオブジェクト名。単なる画面ラベルではなく相手機器への変更値。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "scheduleDatatype",
+      "scope": "planner",
+      "kind": "field",
+      "label": "データ型 real unsigned boolean binary",
+      "intent": "Schedule値の型。数値の見かけからreal/unsigned等を勝手に断定しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "scheduleDefault",
+      "scope": "planner",
+      "kind": "field",
+      "label": "既定値（JSON）",
+      "intent": "どの時刻条件にも該当しないときの既定値。JSON型を保持して送る。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "scheduleStart",
+      "scope": "planner",
+      "kind": "field",
+      "label": "開始日",
+      "intent": "スケジュールの有効期間の開始日。実際の定義に含める日付でありアプリ利用期限ではない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "scheduleEnd",
+      "scope": "planner",
+      "kind": "field",
+      "label": "終了日",
+      "intent": "スケジュールの有効期間の終了日。開始日との整合を検証する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "schedulePriority",
+      "scope": "planner",
+      "kind": "field",
+      "label": "書込優先順位",
+      "intent": "Scheduleが出力先へ書く優先順位。プロパティ編集UI自身の操作権限とは区別する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "exceptionAdd",
+      "scope": "planner",
+      "kind": "action",
+      "label": "例外を追加",
+      "intent": "スケジュールに具体日の例外を追加する",
+      "rationale": "その場で時刻/優先順位を編集する短いローカル操作",
+      "effect": "draft",
+      "outcome": "未送信の例外行を追加するだけ。機器への書込みは別ボタン"
+    },
+    {
+      "id": "scheduleTargets",
+      "scope": "planner",
+      "kind": "field",
+      "label": "出力先（1行1オブジェクト識別子）",
+      "intent": "スケジュールの出力先識別子。複合参照はこの単純フォームで黙って省略せず、raw操作へ分離する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "calendarDates",
+      "scope": "planner",
+      "kind": "field",
+      "label": "日付（1行1日、YYYY-MM-DD）",
+      "intent": "Calendarの具体日付一覧。1行1日として編集し、型を失わず定義に変換する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "calendarRanges",
+      "scope": "planner",
+      "kind": "field",
+      "label": "期間（1行1期間、開始日 / 終了日）",
+      "intent": "Calendarの日付範囲。単独日付と混ぜず、開始/終了の組を保つ。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "plannerWrite",
+      "scope": "planner",
+      "kind": "action",
+      "label": "機器へ書込み",
+      "intent": "表示中の定義を選択機器に適用する",
+      "rationale": "一覧の閲覧や定義取得とは分けた明示的な変更操作",
+      "effect": "remote-write",
+      "outcome": "ACKを確認し通知。対象Instance変更後に前の取得定義を送らない"
+    },
+    {
+      "id": "historyObject",
+      "scope": "history",
+      "kind": "field",
+      "label": "オブジェクト",
+      "intent": "ReadRangeで読むTrendLog識別子。型別メニューから継承し、変更時は以前の続きを破棄する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "historyMode",
+      "scope": "history",
+      "kind": "field",
+      "label": "範囲指定 位置 シーケンス番号 日時",
+      "intent": "位置・シーケンス番号・日時という異なるReadRangeの基準を選ぶ。表示中の結果の基準も失効させる。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "historyFirst",
+      "scope": "history",
+      "kind": "field",
+      "label": "開始位置／番号",
+      "intent": "位置またはシーケンス番号の読取り開始点。前回応答と無関係なカーソルを流用しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "historyDate",
+      "scope": "history",
+      "kind": "field",
+      "label": "開始日時",
+      "intent": "日時指定ReadRangeの開始日時。位置/番号指定とは排他で扱う。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "historyCount",
+      "scope": "history",
+      "kind": "field",
+      "label": "件数（負数は逆順）",
+      "intent": "読取り件数と方向を指定する。0は無効、負数は逆順という要求の意味を保つ。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "historyRead",
+      "scope": "history",
+      "kind": "action",
+      "label": "取得",
+      "intent": "選んだTrendLogを指定条件で読む",
+      "rationale": "件数・範囲を選んで要求し、通信量と読取範囲を利用者が把握する",
+      "effect": "remote-read",
+      "outcome": "要求元を結果に保持。途中で対象/条件が変われば旧応答を表示しない"
+    },
+    {
+      "id": "historyNext",
+      "scope": "history",
+      "kind": "action",
+      "label": "続き",
+      "intent": "同じログの続きを取得する",
+      "rationale": "同じ要求条件からの継続であり、新しい対象への読取りではない",
+      "effect": "remote-read",
+      "outcome": "対象/条件変更で旧cursor失効。日時モードの連続取得は実装範囲外として記録"
+    },
+    {
+      "id": "historyExport",
+      "scope": "history",
+      "kind": "action",
+      "label": "JSON出力",
+      "intent": "取得したログ結果を出典付きで保管する",
+      "rationale": "未取得の空JSON出力には実益がないため結果取得後だけ有効",
+      "effect": "download",
+      "outcome": "機器アドレス/オブジェクト/要求条件を含む取得結果JSON"
+    },
+    {
+      "id": "fileObject",
+      "scope": "files",
+      "kind": "field",
+      "label": "オブジェクト",
+      "intent": "AtomicReadFile/AtomicWriteFileの対象識別子。変更時は以前のファイル結果・続きを破棄する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "fileMode",
+      "scope": "files",
+      "kind": "field",
+      "label": "読取方式 ストリーム レコード",
+      "intent": "ファイル読取りのstream/recordを選ぶ。下の書込みがstream実装であることを見出しで別途明示する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "fileStart",
+      "scope": "files",
+      "kind": "field",
+      "label": "開始位置",
+      "intent": "ファイル読取り開始位置。結果の継続位置と入力が食い違ったら古い続きを使わない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "fileCount",
+      "scope": "files",
+      "kind": "field",
+      "label": "要求バイト／件数",
+      "intent": "要求するバイト数またはレコード数。読取モードと一組の条件で結果に出典として記録する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "fileRead",
+      "scope": "files",
+      "kind": "action",
+      "label": "読取り",
+      "intent": "選んだファイルの指定位置を読む",
+      "rationale": "ファイル一覧で選んだ識別子を継承し、方式/位置を明示",
+      "effect": "remote-read",
+      "outcome": "実バイト/レコードを表示し、結果に要求元を結び付ける"
+    },
+    {
+      "id": "fileNext",
+      "scope": "files",
+      "kind": "action",
+      "label": "続き",
+      "intent": "同じファイルの続きを読む",
+      "rationale": "前回応答のnext-positionを使う。違うファイルへ持ち越さない",
+      "effect": "remote-read",
+      "outcome": "対象/方式/条件変更で旧結果とcursorを無効化"
+    },
+    {
+      "id": "fileExport",
+      "scope": "files",
+      "kind": "action",
+      "label": "結果JSON出力",
+      "intent": "取得ファイルデータを証跡として出力する",
+      "rationale": "表示テキストだけでなくhex/recordと読取元を保持する",
+      "effect": "download",
+      "outcome": "取得済み結果のみ出力。未取得や対象変更後は空JSONを作らない"
+    },
+    {
+      "id": "fileEncoding",
+      "scope": "files",
+      "kind": "field",
+      "label": "書込方式 UTF-8テキスト 16進バイト列",
+      "intent": "送信するバイト列をUTF-8文字列または16進列から構成する。読取モードの設定と混同しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "fileWriteStart",
+      "scope": "files",
+      "kind": "field",
+      "label": "書込開始位置（-1で末尾）",
+      "intent": "stream書込みの開始位置。-1の末尾指定を含め、結果を読取位置から勝手に推測しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "fileWriteData",
+      "scope": "files",
+      "kind": "field",
+      "label": "書込データ（最大4096バイト）",
+      "intent": "送るバイト列の内容。送信ボタンを押すまでは遠隔ファイルに触れない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "fileWrite",
+      "scope": "files",
+      "kind": "action",
+      "label": "ファイルに書き込む",
+      "intent": "明示した位置へstreamデータを書き込む",
+      "rationale": "読取りと区別し、変更内容/開始位置を確認できるフォームに置く",
+      "effect": "remote-write",
+      "outcome": "ACK後に読戻し。record書込みを実装済みと見せず、タイムアウトの再送はしない"
+    },
+    {
+      "id": "propertyId",
+      "scope": "object-detail",
+      "kind": "field",
+      "label": "プロパティ",
+      "intent": "オブジェクト内の対象プロパティを指定する。変更時は以前の取得値と書込値を消し、取り違えを防ぐ。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "arrayIndex",
+      "scope": "object-detail",
+      "kind": "field",
+      "label": "配列インデックス",
+      "intent": "配列の全体・要素を指定する。空欄と0を区別し、対象変更で以前の値を流用しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "readButton",
+      "scope": "object-detail",
+      "kind": "action",
+      "label": "取得",
+      "intent": "対象プロパティの現在値を取得する",
+      "rationale": "一覧の概略値と異なりproperty/indexを指定する詳細操作",
+      "effect": "remote-read",
+      "outcome": "応答を元の要求と照合。入力中の値や変更後のプロパティに旧応答を当てない"
+    },
+    {
+      "id": "rpmButton",
+      "scope": "object-detail",
+      "kind": "action",
+      "label": "主要プロパティを読む",
+      "intent": "同じオブジェクトの主要プロパティをまとめて見る",
+      "rationale": "任意の複数読取りと誤認させず、主要項目の比較として命名",
+      "effect": "remote-read",
+      "outcome": "登録された型情報にある主要項目をRPM。結果を一つの書込値へ自動変換しない"
+    },
+    {
+      "id": "writeValue",
+      "scope": "object-detail",
+      "kind": "field",
+      "label": "書込値（JSON）",
+      "intent": "明示的に送るJSON値。未取得時に23.0等の作り手の値を初期入力しない。読取り中の手入力も上書きしない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "priority",
+      "scope": "object-detail",
+      "kind": "field",
+      "label": "優先順位",
+      "intent": "commandable propertyへ適用する優先順位。未指定と1..16を区別し、予約順位6は通常フォームで使わない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "relinquish",
+      "scope": "object-detail",
+      "kind": "field",
+      "label": "優先値を解除",
+      "intent": "BACnet Nullによる優先値解除。数値0の書込みと区別し、解除時は値入力を使用しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "writeButton",
+      "scope": "object-detail",
+      "kind": "action",
+      "label": "書き込む",
+      "intent": "選択したproperty/indexに入力値またはNullを送る",
+      "rationale": "対象機器/オブジェクトをモーダル内で確認できる明示操作",
+      "effect": "remote-write",
+      "outcome": "ACKと読戻しを区別。自動解除期限・自動再送なし。対象を変えた旧値を流用しない"
+    },
+    {
+      "id": "watchSelected",
+      "scope": "object-detail",
+      "kind": "action",
+      "label": "COV監視を設定",
+      "intent": "このオブジェクトのCOV条件を設定する",
+      "rationale": "固定120秒で即登録する副作用を撤去。別タスクなので監視ページへ継承する",
+      "effect": "navigation",
+      "outcome": "オブジェクトを渡すだけ。登録は監視開始で行い、元の行へ戻る導線を残す"
+    },
+    {
+      "id": "snapshotExport",
+      "scope": "backup",
+      "kind": "action",
+      "label": "設定・ファイル・トレンドをバックアップ",
+      "intent": "このクライアントの設定/保存データを退避する",
+      "rationale": "遠隔BACnet Device Backup/Restoreではなくアプリの保守として配置",
+      "effect": "download",
+      "outcome": "整合性付きスナップショットを出力。秘密鍵と監査鍵は対象外"
+    },
+    {
+      "id": "snapshotFile",
+      "scope": "backup",
+      "kind": "action",
+      "label": "復元ファイルを選択",
+      "intent": "復元候補を読み込んで形式を確認する",
+      "rationale": "ファイル選択だけで復元を実行しない",
+      "effect": "draft",
+      "outcome": "候補をメモリに保持。失敗/再選択は世代照合し古い結果を破棄"
+    },
+    {
+      "id": "snapshotRestore",
+      "scope": "backup",
+      "kind": "action",
+      "label": "バックアップを復元",
+      "intent": "このクライアントの保存状態を復元する",
+      "rationale": "対象を明示する保守の変更操作。遠隔機器を書き換える導線にしない",
+      "effect": "local-restore",
+      "outcome": "整合性/revisionを確認して復元。現実装は稼働停止が必要であり制限として明記"
+    },
+    {
+      "id": "certificateRefresh",
+      "scope": "certificates",
+      "kind": "action",
+      "label": "状態を取得",
+      "intent": "このクライアントのSC証明書状態を確認する",
+      "rationale": "SC利用時の保守であり通常IPv4の初回導線へ置かない",
+      "effect": "local-read",
+      "outcome": "有効期限/指紋等を表示。選択中の機器の証明書を取得する機能ではない"
+    },
+    {
+      "id": "certificateCsr",
+      "scope": "certificates",
+      "kind": "action",
+      "label": "CSRを作成",
+      "intent": "SCノードの署名要求を作る",
+      "rationale": "外部署名へ渡すための専門保守操作。ログイン追加ではない",
+      "effect": "local-write",
+      "outcome": "CSRのみ表示。秘密鍵はブラウザーへ出さない"
+    },
+    {
+      "id": "certificateRequest",
+      "scope": "certificates",
+      "kind": "field",
+      "label": "証明書署名要求（CSR）",
+      "intent": "生成済みCSRをコピーするための読取り専用出力。このクライアントのSC用で、ログイン要求には使わない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。出力欄のため編集不可。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "certificatePem",
+      "scope": "certificates",
+      "kind": "field",
+      "label": "署名済み運用証明書（PEM）",
+      "intent": "外部CA等が署名した運用証明書。このクライアントのSCノードに適用する明示入力。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "certificateIssuers",
+      "scope": "certificates",
+      "kind": "field",
+      "label": "信頼する発行者証明書（PEM）",
+      "intent": "SC通信で信頼する発行者証明書。相手機器のIP登録や通常IPv4探索には不要。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "certificateActivate",
+      "scope": "certificates",
+      "kind": "action",
+      "label": "証明書を有効化",
+      "intent": "署名済みSC証明書をこのクライアントに適用する",
+      "rationale": "検証前に有効世代を壊さない明示的な世代切替",
+      "effect": "local-write",
+      "outcome": "検証成功後に有効化。失敗時は既存世代を維持"
+    },
+    {
+      "id": "diagnosticsRefresh",
+      "scope": "diagnostics",
+      "kind": "action",
+      "label": "更新",
+      "intent": "このクライアントの通信状態を再確認する",
+      "rationale": "WebリスナーとBACnetローカル通信を区別して障害を切り分ける",
+      "effect": "local-read",
+      "outcome": "実際の状態/カウンターを表示。リモート応答を保証する接続ランプにはしない"
+    },
+    {
+      "id": "mstpStats",
+      "scope": "diagnostics",
+      "kind": "action",
+      "label": "通信カウンター取得",
+      "intent": "使用中MS/TPの実通信カウンターを調べる",
+      "rationale": "シリアル利用時だけ必要な診断として表示する",
+      "effect": "local-read",
+      "outcome": "実helperの統計を表示。IP等の方式では隠す"
+    },
+    {
+      "id": "vendorId",
+      "scope": "vendor",
+      "kind": "field",
+      "label": "Vendor ID",
+      "intent": "独自型のVendor識別子。既存型と衝突しない名前空間を設定下書きへ宣言する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "vendorTypeId",
+      "scope": "vendor",
+      "kind": "field",
+      "label": "型ID",
+      "intent": "独自Object Typeの数値ID。表示名だけで型を作らず識別子を明示する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "vendorTypeName",
+      "scope": "vendor",
+      "kind": "field",
+      "label": "型名",
+      "intent": "JSON/コード上で参照する独自型名。BACnetの数値IDと表示名を分離する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "vendorBase",
+      "scope": "vendor",
+      "kind": "field",
+      "label": "基底型 analog-value binary-value multi-state-value",
+      "intent": "独自型の基底を選び、通常値プロパティの動作を再利用する。新規スクリプト実行機能ではない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "vendorPropertyId",
+      "scope": "vendor",
+      "kind": "field",
+      "label": "独自Property ID",
+      "intent": "独自Propertyの数値ID。標準プロパティへの衝突を検証する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "vendorPropertyName",
+      "scope": "vendor",
+      "kind": "field",
+      "label": "プロパティ名",
+      "intent": "独自Propertyの参照名。型定義とプロパティ定義を対応させる。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "vendorDatatype",
+      "scope": "vendor",
+      "kind": "field",
+      "label": "データ型 real double integer unsigned boolean string octets date time object-identifier",
+      "intent": "独自Propertyの実際のBACnet値型。文字列表示からの曖昧な変換を避ける。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "vendorAdd",
+      "scope": "vendor",
+      "kind": "action",
+      "label": "編集内容に追加",
+      "intent": "独自型宣言をこのクライアントの設定下書きへ追加する",
+      "rationale": "フォームから高度なJSON編集へ進む明確な次工程",
+      "effect": "draft",
+      "outcome": "未保存と表示して設定JSONへ。保存前に型登録/機器変更はしない"
+    },
+    {
+      "id": "destinationName",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "接続名（任意）",
+      "intent": "再利用する機器登録の名前。省略時は宛先を使い、名前のためだけの入力を強制しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "destinationAddress",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "接続先",
+      "intent": "既知の宛先を任意で直接登録する。未知機器の探索には入力を要求しない。IP/DNS/VMAC/MACは方式に従う。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "destinationInstance",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "Device ID",
+      "intent": "既知のDevice IDを保存する。省略時はI-Amで学習し、IPからDevice IDを推測しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkTransport",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "通信方式 BACnet/IP IPv4 BACnet/IP IPv6 BACnet/SC MS/TP",
+      "intent": "使用する実データリンク方式を選ぶ。他方式の無関係なフィールドは隠して送信対象から外す。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkInterface",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "",
+      "intent": "通信するローカルNICを選ぶ。所有するIP/プレフィックスを自動反映し、相手IPはここへ入れない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkInterfaceRefresh",
+      "scope": "connection-edit",
+      "kind": "action",
+      "label": "NIC一覧を再取得",
+      "intent": "NICの追加/削除やIP変化を再確認する",
+      "rationale": "接続設定の他の入力を残したままハードウェア一覧だけ更新する",
+      "effect": "local-read",
+      "outcome": "古いエディターの応答を捨てる。消失したNICを別NICに勝手に置換しない"
+    },
+    {
+      "id": "networkHost",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "接続元IPv4",
+      "intent": "ローカルbindのIPを表示/編集する。通常はNICから補完し、手動指定も可能にする。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkPrefix",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "プレフィックス",
+      "intent": "IPv4のローカルネットワーク範囲。NICから得られる値を使い、未指定の保存値を勝手に書き換えない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkUDPPort",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "UDPポート",
+      "intent": "BACnet/IPのUDPポート。同じIPでもポートはネットワークの区別になるため変更値を保持する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkAddress",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "接続元アドレス",
+      "intent": "SC/MS/TPの自局アドレスを入力する。IP時は個別欄から組立てる内部フィールドとして二重入力を見せない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkMode",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "動作モード 通常 Foreign Device BBMD",
+      "intent": "IPv4 normal/Foreign Device/BBMDを選ぶ。サブネット越えをIP走査で代替しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkBBMD",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "BBMDアドレス",
+      "intent": "Foreign Device登録先のBBMD。通常モードに無関係な必須入力にしない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkTTL",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "登録期間（秒）",
+      "intent": "Foreign Device登録期間。COVや書込許可の期限ではない。実装の範囲は通信設定の検証契約に従う。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkPeers",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "BBMDピア",
+      "intent": "BBMDの配布先。BBMDモード以外の入力と送信を抑え、意図しない転送設定を作らない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkHub",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "主ハブ（WSS）",
+      "intent": "SCの接続先ハブ。これはBACnet/SC通信の基盤で、通常IP探索の前提にはしない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkFailover",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "予備ハブ（WSS）",
+      "intent": "SCの予備ハブ。主ハブ障害時の接続先を明示し、空欄も許容する。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkUUID",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "Device UUID",
+      "intent": "SCノードの永続Device UUID。再生成は明示的な設定変更で行う。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkSerial",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "シリアルポート",
+      "intent": "MS/TPのシリアルデバイス。接続する物理ポートを指定し、IP通信として模擬しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkBaud",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "通信速度 9600 19200 38400 57600 76800 115200",
+      "intent": "MS/TPの通信速度。物理バス設定と一致させるため方式専用欄に置く。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkMaster",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "最大マスターMAC",
+      "intent": "MS/TPのMax Master。IPのネットワーク数や接続台数制限と混同しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkFrames",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "トークン当りの最大フレーム",
+      "intent": "MS/TPのトークン保持中に送る最大フレーム数。UI操作の回数制限ではない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkNumber",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "BACnetネットワーク番号",
+      "intent": "BACnetネットワーク番号。IPサブネットの値から勝手に推定しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkTimeout",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "タイムアウト（秒）",
+      "intent": "通信応答を待つ時間。期限切れが機器での不適用を保証しないため、失敗した書込みは再送しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkBroadcast",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "ブロードキャスト探索",
+      "intent": "通信基盤でbroadcastを許可する選択。探索設定からは有効化し、既知機器のみの構成も残す。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkRestrict",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "宛先CIDRを制限",
+      "intent": "利用者が必要なときだけ宛先CIDRを絞る選択。既定で任意の私設範囲を勝手に拒否しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkCIDRs",
+      "scope": "connection-edit",
+      "kind": "field",
+      "label": "許可CIDR",
+      "intent": "利用者が明示した許可範囲。制限無効時の古い値を制限として適用しない。",
+      "rationale": "対象/要求条件の一部を、送信ボタンのある作業範囲で編集・選択する。入力だけで機器へ変更要求を送らない。",
+      "effect": "draft",
+      "outcome": "対象・条件を表示/下書きに反映。対応する操作の成功/失敗規則に従う。"
+    },
+    {
+      "id": "networkReload",
+      "scope": "connection-edit",
+      "kind": "action",
+      "label": "保存済みに戻す",
+      "intent": "現在の通信設定下書きを保存値へ戻す",
+      "rationale": "NIC一覧の再取得と違い、明示的な下書き破棄を行う",
+      "effect": "local-read",
+      "outcome": "対象の下書きだけ破棄し保存設定を再読込み"
+    },
+    {
+      "id": "networkApply",
+      "scope": "connection-edit",
+      "kind": "action",
+      "label": "保存して接続",
+      "intent": "ローカル通信設定/機器登録を明示適用する",
+      "rationale": "保存と通信適用を一操作にまとめ、未知機器では適用後に探索する",
+      "effect": "local-save-and-discovery",
+      "outcome": "競合・bind失敗時は旧設定へ復元。成功しても機器応答を保証しない"
+    },
+    {
+      "id": "dialogClose",
+      "scope": "common",
+      "kind": "action",
+      "label": "閉じて一覧に戻る",
+      "intent": "短い作業を終えて元の一覧に戻る",
+      "rationale": "モーダルに必ず可視の終了操作を置く。Escと同じ効果",
+      "effect": "view",
+      "outcome": "未送信値は必要な下書きへ保持し、元の行へフォーカス復帰。処理中は二重送信を防ぐ"
+    }
+  ],
+  "navigation": [
+    {
+      "view": "devices",
+      "intent": "未知機器を見つける",
+      "rationale": "事前のIP登録を要求しない主入口"
+    },
+    {
+      "view": "connections",
+      "intent": "以前使った/手動登録した機器を再利用する",
+      "rationale": "探索とは異なる既知機器の入口。履歴としての自動登録と手動保存を扱う"
+    },
+    {
+      "view": "objects",
+      "intent": "選択機器の点を閲覧・操作する",
+      "rationale": "繰返しの監視/調整に使う主作業一覧"
+    },
+    {
+      "view": "subscriptions",
+      "intent": "監視条件と複数のCOV監視を管理する",
+      "rationale": "一覧/通知グラフが継続的に必要なため独立ページ"
+    },
+    {
+      "view": "alarms",
+      "intent": "イベントの確認状態を調べ確認応答する",
+      "rationale": "現在値操作とは意味の異なる時刻付きイベントの作業"
+    },
+    {
+      "view": "planner",
+      "intent": "Schedule/Calendarを比較・編集する",
+      "rationale": "曜日/例外等の長い編集は小モーダルに詰め込まない"
+    },
+    {
+      "view": "history",
+      "intent": "TrendLogを範囲指定して読む",
+      "rationale": "過去値のまとまった閲覧は現在値モーダルと目的が異なる"
+    },
+    {
+      "view": "files",
+      "intent": "Fileオブジェクトのデータを読書きする",
+      "rationale": "位置/エンコード/データを並べて確認する独立作業"
+    },
+    {
+      "view": "certificates",
+      "intent": "SCノードの証明書を保守する",
+      "rationale": "SC固有の専門作業を通常の探索から切り離す"
+    },
+    {
+      "view": "backup",
+      "intent": "このクライアントの状態を退避・復元する",
+      "rationale": "機器操作とは影響範囲の違うローカル保守"
+    },
+    {
+      "view": "events",
+      "intent": "このクライアントの操作・通知を追跡する",
+      "rationale": "失敗から原因/対象/時刻をたどる作業"
+    },
+    {
+      "view": "diagnostics",
+      "intent": "WebとBACnetのローカル通信を診断する",
+      "rationale": "機器選択の問題とローカル起動の問題を切り分ける"
+    },
+    {
+      "view": "services",
+      "intent": "専門サービスを直接送る",
+      "rationale": "一般利用の主導線に汎用JSON送信を置かない"
+    },
+    {
+      "view": "profile",
+      "intent": "このクライアントの完全な設定を編集する",
+      "rationale": "NICフォームで足りない高度な設定を明確に分離"
+    },
+    {
+      "view": "vendor",
+      "intent": "独自型を宣言する",
+      "rationale": "標準型とは異なるVendor名前空間の専門設定"
+    },
+    {
+      "view": "catalog",
+      "intent": "実装されている型/サービスを参照する",
+      "rationale": "操作前の技術確認用辞書。通信成功と対応表を混同しない"
+    }
+  ],
+  "dynamic_controls": [
+    {
+      "id": "device-select",
+      "selector": "[data-device]",
+      "intent": "発見した機器を選び次の作業へ進む",
+      "rationale": "I-Amの宛先とIDを利用する。選択は再利用履歴へ保存する副作用を持つ。未選択から来た場合は元のタスクへ戻る",
+      "scope": "selected-device/local-history",
+      "effect": "navigation",
+      "verification": "browser_client_review.py / browser_discovery.py"
+    },
+    {
+      "id": "device-info",
+      "selector": "[data-device-info]",
+      "intent": "発見した機器の情報を確認する",
+      "rationale": "Deviceのプロパティを同じ一覧上のモーダルで読む。主操作と競合しない副操作としてメニューへ置く",
+      "scope": "selected-device",
+      "effect": "modal-read",
+      "verification": "browser_discovery.py"
+    },
+    {
+      "id": "object-detail",
+      "selector": "[data-inspect]",
+      "intent": "オブジェクトのproperty/indexを操作する",
+      "rationale": "短い値操作を一覧の文脈内で完結させる",
+      "scope": "selected-device",
+      "effect": "modal",
+      "verification": "browser_client_review.py / browser_discovery.py"
+    },
+    {
+      "id": "object-task",
+      "selector": "[data-object-task]",
+      "intent": "型に応じたCOV/日付/スケジュール/ログ/ファイル作業へ移る",
+      "rationale": "選んだ識別子を引き継ぎ、移動だけでは要求しない。サイドメニューと異なり対象と戻り行を保持する",
+      "scope": "selected-device",
+      "effect": "task-handoff",
+      "verification": "browser_client_review.py"
+    },
+    {
+      "id": "row-menu",
+      "selector": "[data-row-menu]",
+      "intent": "行に紐付く操作を選ぶ",
+      "rationale": "主操作は行に残し副操作をメニューへ集約。右クリックを知らない利用者にも可視入口を用意",
+      "scope": "row",
+      "effect": "menu",
+      "verification": "browser_discovery.py / browser_client_review.py"
+    },
+    {
+      "id": "menu-item",
+      "selector": "[data-menu-action]",
+      "intent": "同じ行の明示操作を実行する",
+      "rationale": "キーボード/右クリック/可視ボタンの別入口でも対象と作用を同じにする",
+      "scope": "row",
+      "effect": "menu",
+      "verification": "browser_discovery.py"
+    },
+    {
+      "id": "saved-use",
+      "selector": "[data-use-destination]",
+      "intent": "保存した機器を操作対象にする",
+      "rationale": "同じ通信設定なら再起動せず、異なる設定なら明示操作として適用する",
+      "scope": "selected-device/local-runtime",
+      "effect": "local-apply",
+      "verification": "browser_connections.py"
+    },
+    {
+      "id": "saved-edit",
+      "selector": "[data-edit-destination]",
+      "intent": "機器登録と使用通信設定を修正する",
+      "rationale": "名前リンクはその登録の編集へ。別ページへ飛ばさずモーダルにする",
+      "scope": "local-registry",
+      "effect": "modal",
+      "verification": "browser_connections.py"
+    },
+    {
+      "id": "saved-copy",
+      "selector": "[data-copy-destination]",
+      "intent": "似た構成の別機器を登録する",
+      "rationale": "元の登録を変えず別下書きを作る。開くだけで保存/再接続しない",
+      "scope": "local-registry",
+      "effect": "draft",
+      "verification": "browser_connections.py"
+    },
+    {
+      "id": "saved-delete",
+      "selector": "[data-delete-destination]",
+      "intent": "不要なローカル登録を削除する",
+      "rationale": "遠隔Deviceを削除する操作ではない。revision照合で別編集の誤削除を避ける",
+      "scope": "local-registry",
+      "effect": "local-delete",
+      "verification": "tests/test_networking.py"
+    },
+    {
+      "id": "cov-stop",
+      "selector": "[data-cancel]",
+      "intent": "その監視のCOV登録を取り消す",
+      "rationale": "現在の共通機器でなく、監視レコードが持つ元の宛先へ取消を送る",
+      "scope": "subscription-original-peer",
+      "effect": "remote-cancel",
+      "verification": "tests/test_wire.py / browser_client_review.py"
+    },
+    {
+      "id": "alarm-state",
+      "selector": "[data-alarm-state]",
+      "intent": "確認するイベント遷移を特定する",
+      "rationale": "現在状態と確認する過去遷移を区別。取得した時刻と組にして送る",
+      "scope": "selected-event",
+      "effect": "input",
+      "verification": "browser_operations.py"
+    },
+    {
+      "id": "alarm-ack",
+      "selector": "[data-alarm]",
+      "intent": "取得した特定イベントを確認する",
+      "rationale": "操作ログの消去ではなくAcknowledgeAlarm。正しい遷移/時刻を使用",
+      "scope": "selected-event",
+      "effect": "remote-write",
+      "verification": "tests/test_operational.py / browser_operations.py"
+    },
+    {
+      "id": "event-detail",
+      "selector": "[data-event-id]",
+      "intent": "操作記録の完全な内容を確認する",
+      "rationale": "一覧の省略表示を補う短い読取りなのでモーダル。遠隔への再送はしない",
+      "scope": "local-history",
+      "effect": "modal",
+      "verification": "browser_ui_review.py"
+    },
+    {
+      "id": "weekly-fields",
+      "selector": "[id^=\"weekly\"]",
+      "intent": "曜日ごとの時刻とJSON値を編集する",
+      "rationale": "1曜日ずつ定義を確認できる構造。追加は下書きで送信は別操作",
+      "scope": "schedule-draft",
+      "effect": "input",
+      "verification": "browser_operations.py"
+    },
+    {
+      "id": "exception-date",
+      "selector": "[data-exception-date]",
+      "intent": "具体日のスケジュール例外を指定する",
+      "rationale": "曜日定義と異なる例外の適用日を明示",
+      "scope": "schedule-draft",
+      "effect": "input",
+      "verification": "browser_operations.py"
+    },
+    {
+      "id": "exception-priority",
+      "selector": "[data-exception-priority]",
+      "intent": "同日に競合する例外の優先を指定する",
+      "rationale": "書込Priorityとは別のexception priorityを混同させない",
+      "scope": "schedule-draft",
+      "effect": "input",
+      "verification": "tests/test_operational.py"
+    },
+    {
+      "id": "exception-values",
+      "selector": "[data-exception-transitions]",
+      "intent": "例外日の時刻と値を編集する",
+      "rationale": "具体日単位でまとまった変更を見比べる",
+      "scope": "schedule-draft",
+      "effect": "input",
+      "verification": "browser_operations.py"
+    },
+    {
+      "id": "exception-remove",
+      "selector": "[data-remove-exception]",
+      "intent": "下書きから例外行を外す",
+      "rationale": "行に紐付く局所編集で、その場で完結。機器に即時削除は送らない",
+      "scope": "schedule-draft",
+      "effect": "draft",
+      "verification": "browser_operations.py"
+    }
+  ],
+  "keyboard": [
+    {
+      "key": "Tab/Shift+Tab",
+      "effect": "通常はブラウザーの順序。モーダル内はフォーカスを閉じ込める",
+      "rationale": "背景の誤操作を避け、閉じる操作へ常に到達可能にする"
+    },
+    {
+      "key": "Shift+F10 / ContextMenu",
+      "effect": "フォーカス行の操作メニューを開く",
+      "rationale": "右クリックなしで全副操作へ到達する"
+    },
+    {
+      "key": "矢印/Home/End",
+      "effect": "一覧行とメニュー項目を移動する",
+      "rationale": "多数の項目をTabだけで移動させない"
+    },
+    {
+      "key": "Enter/Space",
+      "effect": "フォーカスした可視ボタン/メニュー項目を実行する",
+      "rationale": "ネイティブ操作と一貫した選択確定"
+    },
+    {
+      "key": "Escape",
+      "effect": "メニュー/モーダルを閉じて起点へ戻る",
+      "rationale": "キャンセルで通信・保存を勝手に発生させない"
+    },
+    {
+      "key": "Ctrl/Cmd+Enter",
+      "effect": "フォーカスを含むモーダル内フォームを送信する",
+      "rationale": "閉じるボタンや見出し上から別フォームを暗黙送信しない"
+    },
+    {
+      "key": "ブラウザー戻る/直接URL",
+      "effect": "主作業ページへ復帰する。サーバー専用編集はクライアントでは開かない",
+      "rationale": "リンクを知っているだけで異なるロールの編集画面へ入れない"
+    }
+  ]
+}

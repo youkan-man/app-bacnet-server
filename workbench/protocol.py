@@ -706,8 +706,6 @@ class Runtime:
 
     async def subscribe(self, request: Subscription) -> dict:
         app, target = self._live(), await self.resolve_target(request.address)
-        if len(self._tasks) >= 64:
-            raise WorkbenchError("subscription_limit", "Maximum 64 active COV subscriptions", 409)
         subscription_id = uuid.uuid4().hex
         process_id = self._process_identifier
         self._process_identifier = self._process_identifier % 4_294_967_294 + 1

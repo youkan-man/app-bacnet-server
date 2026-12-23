@@ -105,7 +105,6 @@ $("plannerRead").addEventListener("click",()=>perform($("plannerRead"),"取得�
   catch(error){operations.plannerUnsupported=true;notice(error.message+" 取得結果は下部で確認できます。",true);}
 }));
 $("plannerSave").addEventListener("click",()=>perform($("plannerSave"),"保存中…",async()=>{
-  if(state.status.phase==="running")throw new Error("構成の保存前に通信を停止してください。");
   if(operations.plannerUnsupported)throw new Error("不完全または未対応の取得結果は保存できません。構成から読み直してください。");
   const profile=JSON.parse($("profileEditor").value),definition=plannerDefinition(),key=plannerKind()+"s";
   profile[key]=(profile[key]||[]).filter(item=>item.instance!==definition.instance);profile[key].push(definition);
@@ -113,7 +112,7 @@ $("plannerSave").addEventListener("click",()=>perform($("plannerSave"),"保存�
   const result=await api("/api/profile","PUT",{profile,expected_revision:state.draftRevision??state.revision,confirm:"SAVE"});
   state.profile=result.profile;state.revision=result.revision;profileText(result.profile);$("profileRevision").textContent="Revision "+result.revision;
   forgetDraft("planner");forgetDraft("profile");state.draftRevision=null;
-  notice("定義を保存しました。通信開始時に反映されます。");
+  notice("定義を保存しました。");
 }));
 $("plannerForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("plannerWrite"),"送信中…",async()=>{
@@ -158,11 +157,15 @@ $("historyMode").addEventListener("change",()=>{
   $("historyFirstLabel").hidden=$("historyMode").value==="time";$("historyDateLabel").hidden=$("historyMode").value!=="time";
 });
 async function readHistory(){
+  const generation=++resultProvenance.history,source=resultReference("history");
+  const key=JSON.stringify(source);
   const mode=$("historyMode").value,dateValue=$("historyDate").value.split("T");
   const request={address:targetAddress(),object_id:$("historyObject").value.trim(),mode,
     first:Number($("historyFirst").value),count:Number($("historyCount").value)};
   if(mode==="time"){request.date=dateValue[0];request.time=dateValue[1];}
-  const result=await api("/api/trend/read","POST",request);operations.history=result;
+  const result=await api("/api/trend/read","POST",request);
+  if(generation!==resultProvenance.history||key!==JSON.stringify(resultReference("history")))return;
+  operations.history={...result,source:request};$("historyExport").disabled=false;
   $("historyRows").replaceChildren(...result.records.map((record,index)=>node("tr",{},
     node("td",{},result.first_sequence_number===null?request.first+index:result.first_sequence_number+index),
     node("td",{},BACnetValueFormats.timestampText(record.timestamp)),node("td",{},JSON.stringify(record["log-datum"])),node("td",{},textValue(record["status-flags"])))));
@@ -174,17 +177,19 @@ $("historyNext").addEventListener("click",()=>perform($("historyNext"),"取得�
   const direction=Number($("historyCount").value)>0?1:-1;
   $("historyFirst").value=Number($("historyFirst").value)+direction*(operations.history?.count||0);await readHistory();
 }));
-$("historyExport").addEventListener("click",()=>download("bacnet-trend.json",operations.history||{}));
+$("historyExport").addEventListener("click",()=>{if(operations.history)download("bacnet-trend.json",operations.history);});
 async function readFile(){
-  const result=await api("/api/files/read","POST",{address:targetAddress(),object_id:$("fileObject").value.trim(),mode:$("fileMode").value,start:Number($("fileStart").value),count:Number($("fileCount").value)});
-  operations.file=result;$("fileSummary").textContent="開始 "+result.start+" / "+result.count+"バイト・件 / "+(result.eof?"EOF":"続きあり");
+  const generation=++resultProvenance.file,source=resultReference("file"),key=JSON.stringify(source);
+  const result=await api("/api/files/read","POST",source);
+  if(generation!==resultProvenance.file||key!==JSON.stringify(resultReference("file")))return;
+  operations.file={...result,source};$("fileExport").disabled=false;$("fileSummary").textContent="開始 "+result.start+" / "+result.count+"バイト・件 / "+(result.eof?"EOF":"続きあり");
   $("fileResult").textContent=result.text??JSON.stringify(result.records_hex,null,2);$("fileNext").disabled=result.eof;
 }
 $("fileForm").addEventListener("submit",event=>{event.preventDefault();perform($("fileRead"),"取得中…",readFile);});
 $("fileNext").addEventListener("click",()=>perform($("fileNext"),"取得中…",async()=>{
   $("fileStart").value=operations.file.next_position??operations.file.start+operations.file.count;await readFile();
 }));
-$("fileExport").addEventListener("click",()=>download("bacnet-file-result.json",operations.file||{}));
+$("fileExport").addEventListener("click",()=>{if(operations.file)download("bacnet-file-result.json",operations.file);});
 $("fileWriteForm").addEventListener("submit",event=>{
   event.preventDefault();perform($("fileWrite"),"送信中…",async()=>{
     const value=$("fileWriteData").value,hex=$("fileEncoding").value==="hex"?value.replace(/\s/g,""):[...new TextEncoder().encode(value)].map(b=>b.toString(16).padStart(2,"0")).join("");
