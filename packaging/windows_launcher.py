@@ -32,6 +32,10 @@ def browser_url(host: str, port: int) -> str:
 
 def main(role: str) -> None:
     multiprocessing.freeze_support()
+    # Redirected Windows streams otherwise use the ANSI code page and fail on Japanese paths.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     from workbench import __version__
     from workbench.api import create_app
     from workbench.settings import Settings
