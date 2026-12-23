@@ -169,7 +169,7 @@ async function openConnectionEditor(id=null,push=true,copy=false,localOnly=false
   networkUI.dirty=false;
   if(!old&&["0.0.0.0","::"].includes(networkAddressHost($("networkAddress").value))&&chooseNetworkInterface())markNetworkDirty();
   showView("connection-edit",push,(isServer()||localOnly)?"connections/local":id?"connections/"+id+(copy?"/copy":"/edit"):"connections/new");
-  setWorkspaceTitle((isServer()||localOnly)?"通信設定":copy?"接続を複製":old?old.name+"の接続設定":"IPを指定して登録");
+  setWorkspaceTitle((isServer()||localOnly)?"通信設定":copy?"接続を複製":old?old.name+"の接続設定":"機器を手動登録");
   restoreDrafts();
   if(copy){markNetworkDirty();draftState.dirty.add("connection-edit");saveDraft("connection-edit");$("destinationName").focus({preventScroll:true});$("destinationName").select();}
 }

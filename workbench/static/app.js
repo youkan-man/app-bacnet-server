@@ -90,7 +90,7 @@ function controls() {
   $("requestCount").textContent = state.status.stats.requests;
   $("failureCount").textContent = state.status.stats.failures;
   $("notificationCount").textContent = state.status.stats.notifications;
-  if (!$("runtimeToggle").dataset.busy) $("runtimeToggle").textContent = running ? (isServer()?"公開停止":"切断") : (isServer()?"公開開始":"接続");
+  if (!$("runtimeToggle").dataset.busy) $("runtimeToggle").textContent = running ? (isServer()?"公開停止":"通信停止") : (isServer()?"公開開始":"通信開始");
   $("runtimeToggle").disabled = contextState.switching || !!$("runtimeToggle").dataset.busy || ["starting","stopping"].includes(state.status.phase);
   for (const button of document.querySelectorAll("[data-needs-runtime]")) button.disabled = !available || !!button.dataset.busy;
   for (const button of document.querySelectorAll("[data-needs-write]")) button.disabled = !available || !!button.dataset.busy;
@@ -102,6 +102,7 @@ function controls() {
   $("discoveryLinkState").textContent=available?transportLabel(link.transport)+" · "+link.address:"通信停止中";
   $("discoverButton").disabled=contextState.switching||!!$("discoverButton").dataset.busy;
   $("profileSave").disabled = contextState.switching || ["starting","stopping"].includes(state.status.phase) || !!$("profileSave").dataset.busy;
+  if(typeof renderClientWorkflow==="function")renderClientWorkflow();
 }
 async function refreshStatus() {
   state.status = await api("/api/status");
@@ -131,7 +132,7 @@ function renderDevices() {
   $("deviceRows").replaceChildren(...state.devices.map((d) => node("tr",{},
     node("td",{},d.instance),node("td",{},d.address),node("td",{},d.vendor_id),
     node("td",{},d.max_apdu),node("td",{},d.segmentation),
-    node("td",{},node("button",{"data-device":d.address,"data-instance":d.instance},"オブジェクト")))));
+    node("td",{},node("button",{"data-device":d.address,"data-instance":d.instance},typeof clientWorkflow!=="undefined"&&clientWorkflow.pendingTask?"選択して戻る":"オブジェクト")))));
   $("deviceCount").textContent = state.devices.length + "台";
   $("devicesEmpty").hidden = state.devices.length > 0;
 }
@@ -161,7 +162,7 @@ $("discoveryForm").addEventListener("submit",event=>{
 });
 $("deviceRows").addEventListener("click",async(event)=>{
   const button=event.target.closest("[data-device]");if(!button)return;
-  try{await useDiscoveredDevice(button.dataset.device,Number(button.dataset.instance));showView("objects");await perform($("browseButton"),"取得中…",browseRemote);}
+  try{await useDiscoveredDevice(button.dataset.device,Number(button.dataset.instance));await continueAfterDeviceSelection();}
   catch(error){notice(error.message,true);}
 });
 function sourceAddress(){return targetAddress();}
@@ -244,14 +245,14 @@ function openInspector(row,button,push=true) {
   $("selectedObject").textContent=row.identifier;
   $("propertyId").value=row.identifier.startsWith("device,")||row.identifier.startsWith("network-port,")?"object-name":"present-value";
   $("arrayIndex").value="";
-  $("writeValue").value=row.value===null||row.value===undefined?"23.0":JSON.stringify(row.value,null,2);
+  $("writeValue").value=row.value===null||row.value===undefined?"":JSON.stringify(row.value,null,2);
   $("readResult").textContent=row.value===null||row.value===undefined?"未取得":JSON.stringify(row.value,null,2);
   $("relinquish").checked=false;$("writeValue").disabled=false;
   $("priority").value="8";
   $("localValue").value=JSON.stringify(row.value??0);
   $("localPriority").disabled=!row.priority_array;
   renderObjects();
-  $("propertyId").focus({preventScroll:true});
+  renderClientWorkflow();$("propertyId").focus({preventScroll:true});
 
 }
 function closeInspector() {
@@ -270,10 +271,11 @@ function readRequest() {
   return {address:state.selected.address,object_id:state.selected.identifier,
     property_id:$("propertyId").value.trim(),array_index:$("arrayIndex").value===""?null:Number($("arrayIndex").value)};
 }
-async function readSelected() {
+async function readSelected(request=readRequest()) {
   const generation=++state.readGeneration,valueRevision=state.valueRevision;
-  const result=await api(isServer()?hostingPath()+"/properties/read":"/api/read","POST",readRequest());
-  if (generation!==state.readGeneration) return;
+  const key=JSON.stringify(request);
+  const result=await api(isServer()?hostingPath()+"/properties/read":"/api/read","POST",request);
+  if (generation!==state.readGeneration||!state.selected||key!==JSON.stringify(readRequest())) return;
   $("readResult").textContent=JSON.stringify(result.value,null,2);
   if (valueRevision===state.valueRevision) $("writeValue").value=JSON.stringify(result.value,null,2);
   if ($("propertyId").value==="present-value") {
@@ -282,11 +284,14 @@ async function readSelected() {
   }
 }
 $("readForm").addEventListener("submit",(event)=>{event.preventDefault();perform($("readButton"),"読取中…",readSelected);});
-for (const id of ["propertyId","arrayIndex"]) $(id).addEventListener("input",()=>{state.readGeneration++;});
+for (const id of ["propertyId","arrayIndex"]) $(id).addEventListener("input",()=>{
+  state.readGeneration++;state.valueRevision++;$("readResult").textContent="未取得";$("writeValue").value="";
+  $("relinquish").checked=false;$("writeValue").disabled=false;renderClientWorkflow();
+});
 $("writeValue").addEventListener("input",()=>{state.valueRevision++;});
 $("rpmButton").addEventListener("click",()=>perform($("rpmButton"),"読取中…",async()=>{
   const request=readRequest(),generation=++state.readGeneration;
-  const result=await api("/api/read-multiple","POST",{address:request.address,references:[{object_id:request.object_id,properties:["object-name","present-value","status-flags","priority-array"]}]});
+  const result=await api("/api/read-multiple","POST",{address:request.address,references:[{object_id:request.object_id,properties:primaryProperties(request.object_id)}]});
   if (generation===state.readGeneration) $("readResult").textContent=JSON.stringify(result.items,null,2);
 }));
 for (let p=1;p<=16;p++) {
@@ -304,7 +309,10 @@ $("writeForm").addEventListener("submit",(event)=>{
       priority:$("priority").value===""?null:Number($("priority").value),confirm:"WRITE"};
     const result=await api("/api/write","POST",request);
     notice(result.acknowledged?"書込みを受理しました。":"応答を確認してください。");
-    await readSelected();await refreshStatus();
+    if(state.selected&&request.address===state.selected.address&&request.object_id===state.selected.identifier){
+      const {value,priority,confirm,...reference}=request;await readSelected(reference);
+    }
+    await refreshStatus();
   });
 });
 async function subscribeRequest(request) {
@@ -312,10 +320,7 @@ async function subscribeRequest(request) {
   notice("COV監視を開始しました: "+result.object_id);
   await refreshSubscriptions();
 }
-$("watchSelected").addEventListener("click",()=>perform($("watchSelected"),"登録中…",async()=>{
-  const request=readRequest();
-  await subscribeRequest({address:request.address,object_id:request.object_id,lifetime:120,confirmed:true});
-}));
+$("watchSelected").addEventListener("click",()=>openObjectTask("subscriptions",state.selected));
 $("subscriptionForm").addEventListener("submit",(event)=>{
   event.preventDefault();
   perform($("subscribeButton"),"登録中…",()=>subscribeRequest({
@@ -328,7 +333,7 @@ async function refreshSubscriptions() {
   $("subscriptionRows").replaceChildren(...state.subscriptions.map((s)=>node("tr",{},
     node("td",{},node("span",{class:"badge "+(s.status==="active"?"ok":s.status==="failed"?"error":"")},names[s.status]||s.status)),
     node("td",{},s.address),node("td",{},s.object_id),node("td",{},s.error||textValue(s.last_value)),
-    node("td",{},s.lifetime+"秒"),node("td",{},s.status==="active"?node("button",{"data-cancel":s.id},"監視停止"):"—"))));
+    node("td",{},s.lifetime===0?"無期限":s.lifetime+"秒（自動更新）"),node("td",{},s.status==="active"?node("button",{"data-cancel":s.id},"監視停止"):"—"))));
   $("subscriptionsEmpty").hidden=state.subscriptions.length>0;
   const selected=$("trendSelection").value;
   $("trendSelection").replaceChildren(...state.subscriptions.map((s)=>node("option",{value:s.id},s.object_id+" / "+s.address)));

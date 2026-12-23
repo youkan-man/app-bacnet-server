@@ -63,8 +63,8 @@ $("workspaceDialog").addEventListener("keydown",event=>{
     return;
   }
   if(!(event.ctrlKey||event.metaKey)||event.key!=="Enter")return;
-  const ids={"host-new":"hostCreateForm","host-edit":"hostEditForm","point-edit":"pointForm","connection-edit":"networkForm","object-detail":"readForm"};
-  const form=event.target.closest("form")||$(ids[dialogState.view]);
+  // Shortcut submits only the form containing focus, never a default action from Close/title.
+  const form=event.target.closest("form");
   if(!form)return;
   const submit=[...form.querySelectorAll("button")].find(b=>b.type==="submit"&&!b.disabled&&!b.hidden);
   if(!submit)return;
@@ -107,6 +107,13 @@ function prepareRowActions(id){
         }catch(error){notice(error.message,true);}
       });
       row.lastElementChild.append(info);
+    }
+    if(id==="objectRows"&&first&&!isServer()){
+      for(const task of objectTaskActions(first.dataset.inspect)){
+        const action=node("button",{type:"button","data-menu-action":"true","data-object-task":task.view},task.label);
+        action.hidden=true;action.addEventListener("click",()=>openObjectTask(task.view,state.objects.find(r=>r.identifier===first.dataset.inspect)));
+        row.lastElementChild.append(action);
+      }
     }
     if(id==="objectRows"&&first){
       const read=node("button",{type:"button","data-menu-action":"true"},"プロパティを読む");read.hidden=true;

@@ -43,6 +43,8 @@ jobs:
           node --check workbench/static/hosting.js
           node --check workbench/static/drafts.js
           node --check workbench/static/interactions.js
+          node --check workbench/static/client_workflow.js
+          node scripts/test_client_workflow.cjs
           node scripts/test_value_formats.cjs
           node scripts/test_snapshot_transport.cjs
           .venv/bin/pip check
@@ -69,6 +71,9 @@ jobs:
       - name: Discovery-first and keyboard interaction workflows
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: .venv/bin/python scripts/browser_discovery.py
+      - name: Reviewed client task journeys
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
+        run: .venv/bin/python scripts/browser_client_review.py
       - name: Hosted device browser workflows
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: .venv/bin/python scripts/browser_hosting.py

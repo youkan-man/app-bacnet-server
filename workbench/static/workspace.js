@@ -6,6 +6,8 @@ const routeState={scroll:new Map(),sequence:0,hash:"",restoring:false};
 function transportLabel(value){return {ipv4:"IPv4",ipv6:"IPv6",sc:"BACnet/SC",mstp:"MS/TP"}[value]||value;}
 function navigateWorkspace(view,push=true,path=null){
   if(view==="security")view="certificates";
+  // Role boundaries apply before opening a modal, including direct URLs.
+  if(!isServer()&&["hosting","host-new","host-edit","point-edit"].includes(view))view="devices";
   if(typeof modalViews!=="undefined"&&modalViews.has(view)){
     if(!dialogState.view&&!titles[state.view])state.view=isServer()?"hosting":"devices";
     openWorkspaceModal(view,path);return;
@@ -18,6 +20,8 @@ function navigateWorkspace(view,push=true,path=null){
     openConnectionEditor(null,push).catch(e=>notice(e.message,true));return;
   }
   if(!titles[view]||!$("view-"+view))return;
+  // Leaving discovery deliberately abandons its pending return task.
+  if(typeof clientWorkflow!=="undefined"&&view!=="devices")clientWorkflow.pendingTask=null;
   if(["hosting","host-new","host-edit","point-edit"].includes(view)&&!isServer())view="devices";
   if(["devices","subscriptions","services"].includes(view)&&isServer())view="hosting";
   if(state.initialized)saveDrafts();
@@ -30,8 +34,6 @@ function navigateWorkspace(view,push=true,path=null){
   for(const link of document.querySelectorAll("#navigation [data-view]")){
     if(link.dataset.view===parent)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
   }
-  const hasParent=Boolean(pageRoutes[view])&&!(isServer()&&view==="connection-edit");
-  $("pageBack").parentElement.hidden=!hasParent;$("pageBack").hidden=!hasParent;$("pageBack").href="#"+parent;$("pageBack").textContent=parent==="objects"?"← オブジェクト一覧":parent==="hosting"?"← 公開デバイス一覧":"← "+(titles[parent]||parent);
   const hash=path||view;routeState.hash=hash;
   if(push&&location.hash!=="#"+hash)history.pushState({view},"","#"+hash);
   document.body.classList.remove("menu-open");$("menuToggle").setAttribute("aria-expanded","false");
@@ -46,11 +48,13 @@ function navigateWorkspace(view,push=true,path=null){
   if(view==="connections")loadDestinations().catch(e=>notice(e.message,true));
   if(view==="diagnostics")refreshDiagnostics().catch(e=>notice(e.message,true));
   if(view==="certificates")certificateMetadata().catch(e=>notice(e.message,true));
+  if(typeof renderClientWorkflow==="function")renderClientWorkflow();
   document.title=$("pageTitle").textContent+" · BACnet "+(isServer()?"Server":"Client");
 }
 async function restoreWorkspaceRoute(path){
   const parts=(path||"").split("/"),id=parts[1]?decodeURIComponent(parts[1]):null;
   if(parts[0]==="connections"&&id){await loadDestinations();await openConnectionEditor(id==="new"||id==="local"?null:id,false,parts[2]==="copy",id==="local");return;}
+  if(!isServer()&&(parts[0]==="hosting"||(parts[0]==="objects"&&(id==="new"||parts[2]==="edit")))){showView("devices",false);return;}
   if(parts[0]==="hosting"&&id){
     if(id==="new"){openNewHost(false);return;}
     await refreshHosts();const host=contextState.hosts.find(h=>h.id===id);if(!host)throw new Error("デバイスが見つかりません。");editHost(host,false);return;
@@ -67,7 +71,6 @@ async function restoreWorkspaceRoute(path){
     try{await restoreWorkspaceRoute(pending.path);}catch(e){sessionStorage.removeItem("bacnet.modal.v1");throw e;}
   }
 }
-$("pageBack").addEventListener("click",event=>{event.preventDefault();showView(pageRoutes[state.view]?.[0]||"hosting");});
 $("menuToggle").addEventListener("click",()=>{
  const opened=document.body.classList.toggle("menu-open");$("menuToggle").setAttribute("aria-expanded",String(opened));
  if(opened)document.querySelector('#navigation [aria-current="page"]')?.focus();
