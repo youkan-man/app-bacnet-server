@@ -1,0 +1,107 @@
+name: Windows standalone release
+on:
+  push:
+    branches: [main]
+    paths: ['packaging/windows-release.json', '.github/workflows/windows-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-release-${{ github.repository }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout the exact public source without persisted credentials
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init .
+          git remote add origin "https://github.com/$env:SOURCE_REPO.git"
+          git fetch --depth=1 origin $env:SOURCE_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Source fetch failed' }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Source checkout failed' }
+      - name: Set up Python 3.13 x64
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Load shared packaging from the exact client core pin
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path core.lock.json) {
+            $lock = Get-Content core.lock.json -Raw | ConvertFrom-Json
+            if ($lock.repository -ne 'https://github.com/youkan-man/app-bacnet-server' -or $lock.commit -notmatch '^[0-9a-f]{40}$') { throw 'Invalid core lock' }
+            $core = Join-Path $env:RUNNER_TEMP 'bacnet-windows-core'
+            git init $core
+            git -C $core fetch --depth=1 "$($lock.repository).git" $lock.commit
+            if ($LASTEXITCODE -ne 0) { throw 'Core fetch failed' }
+            git -C $core checkout --detach FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Core checkout failed' }
+            Copy-Item "$core/packaging/windows_launcher.py", "$core/packaging/windows_build.py", "$core/packaging/README-Windows.txt" packaging/
+          }
+      - name: Install pinned application and bundler
+        run: |
+          python -m pip install . 'pyinstaller==6.22.3'
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency validation failed' }
+      - name: Build and exercise the actual standalone EXE
+        run: |
+          python packaging/windows_build.py
+          if ($LASTEXITCODE -ne 0) { throw 'Windows build or executable smoke tests failed' }
+      - name: Retain build evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-standalone-evidence
+          path: |
+            artifacts/windows/
+            build/windows/pyinstaller/**/warn-*.txt
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Publish tested Windows assets to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = Get-Content packaging/windows-release.json -Raw | ConvertFrom-Json
+          $tag = "v$($manifest.version)"
+          $role = (Get-Culture).TextInfo.ToTitleCase($manifest.role)
+          $notes = @"
+          Windows x64 standalone - BACnet $role
+
+          ZIPを展開しEXEを起動してください。Python/Dockerのインストールは不要です。
+          ClientはBACnet機器へ直接接続でき、Serverアプリを必要としません。
+          設定はLOCALAPPDATA/BACnetWorkbench以下に役割別で保存します。
+
+          Windows上でEXEの起動、画面資産、NIC取得、実UDPによるWho-Is/I-Am・ReadProperty、設定の再起動後保持を検証済みです。詳細はBUILD-INFO.jsonと同梱READMEを参照してください。
+          既存のネイティブMS/TPはLinux専用のため本配布には含みません。EXEは未署名です。
+          実設備およびIPv6/SCのWindows実機相互接続を認証したリリースではありません。
+
+          Source: $env:SOURCE_SHA
+          "@
+          $notes | Set-Content artifacts/windows/release-notes.md -Encoding utf8
+          $existing = gh release view $tag --json isDraft,targetCommitish 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $release = $existing | ConvertFrom-Json
+            if (-not $release.isDraft -or $release.targetCommitish -ne $env:SOURCE_SHA) { throw 'Release already exists; use a new version instead of replacing published binaries' }
+          } else {
+            gh release create $tag --target $env:SOURCE_SHA --title "BACnet $role $($manifest.version) - Windows x64" --notes-file artifacts/windows/release-notes.md --draft
+            if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
+          }
+          $assets = @(Get-ChildItem artifacts/windows/*.exe, artifacts/windows/*.zip, artifacts/windows/SHA256SUMS.txt, artifacts/windows/BUILD-INFO.json, artifacts/windows/THIRD-PARTY-NOTICES.txt | ForEach-Object FullName)
+          gh release upload $tag @assets --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Asset upload failed; release remains draft' }
+          gh release edit $tag --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
