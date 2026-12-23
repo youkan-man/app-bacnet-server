@@ -1,14 +1,17 @@
-"""Narrow compatibility fix for the pinned BACpypes3 0.2.2 UDP transport.
+"""Narrow compatibility fixes for the pinned BACpypes3 0.2.2 UDP transport.
 
-Its self-unicast shortcut treats *every* 127/8 address on the same port as
-itself. Distinct loopback interfaces are distinct BACnet/IP endpoints; packets
-for those peers must go over UDP, not be answered by the sender's own Device.
+Distinct loopback endpoints must not hit its broad self-unicast shortcut.
+On Windows, its shared unicast/broadcast socket labels every incoming packet
+as LocalBroadcast. Restore Original-Unicast-NPDU's local destination so the
+application layer does not silently discard confirmed requests as broadcasts.
+Original-Broadcast-NPDU and forwarded broadcasts retain their semantics.
 """
 from bacpypes3.pdu import IPv4Address, LocalStation
 
 
 def use_exact_ipv4_self_endpoint(server):
     original = server.indication
+    original_confirmation = server.confirmation
 
     async def indication(pdu):
         destination = pdu.pduDestination
@@ -22,4 +25,14 @@ def use_exact_ipv4_self_endpoint(server):
                 return
         await original(pdu)
 
+    async def confirmation(pdu):
+        if (getattr(server, "_shared_broadcast_transport", False)
+                and len(pdu.pduData) >= 4 and pdu.pduData[:2] == b"\x81\x0a"):
+            # BVLC 0x0a explicitly identifies unicast even when Windows receives
+            # it through the same socket used for subnet broadcasts. The normal
+            # BVLL decoder still validates the full frame and its length.
+            pdu.pduDestination = IPv4Address(server.local_address)
+        await original_confirmation(pdu)
+
     server.indication = indication
+    server.confirmation = confirmation
